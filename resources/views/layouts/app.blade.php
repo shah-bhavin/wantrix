@@ -76,12 +76,12 @@
   </aside>
 
   <main class="min-w-0 flex-1 p-4 lg:p-8">
-    @if($vendor && $user->isVendorAdmin() && ! \App\Support\QueueHealth::isRunning())
+    {{-- @if($vendor && $user->isVendorAdmin() && ! \App\Support\QueueHealth::isRunning())
       <div class="mb-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
         <i data-lucide="server-off" class="mt-0.5 h-4 w-4 shrink-0"></i>
         <div><b>The background worker is not running.</b> Incoming chats are still saved, but campaigns, automations, bot replies and emails are paused. Ask your developer to run <code>php artisan queue:work</code> and the scheduler (cron).</div>
       </div>
-    @endif
+    @endif --}}
     @if($vendor && $sub && ($sub->status->value === 'trial' || $daysLeft <= 7))
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
         <span><b>{{ $sub->status->value === 'trial' ? 'Free trial' : 'Plan ending soon' }}:</b> {{ $daysLeft }} day(s) left.</span>

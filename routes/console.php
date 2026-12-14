@@ -14,3 +14,6 @@ Schedule::command('wantrix:expire-subscriptions')->hourly();                    
 Schedule::command('wantrix:send-expiry-reminders')->dailyAt('10:00');                   // "your plan ends soon" emails
 Schedule::command('wantrix:release-commissions')->dailyAt('02:00');                     // agent money: on hold -> ready to pay
 Schedule::command('wantrix:prune-logs')->dailyAt('03:00');                              // tidy old logs
+Schedule::command('queue:work --stop-when-empty --tries=3')
+    ->everyMinute()
+    ->withoutOverlapping();
