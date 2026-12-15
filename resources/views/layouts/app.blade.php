@@ -10,8 +10,8 @@
   if ($type === 'super_admin') {
     $nav = [['Overview', [['layout-dashboard','Dashboard','/admin','admin'], ['credit-card','Plans','/admin/plans','admin/plans*'], ['building-2','Businesses','/admin/vendors','admin/vendors*'],
             ['receipt','Payments','/admin/payments','admin/payments*']]],
-            ['Partners', [['handshake','Agents','/admin/agents','admin/agents*'], ['banknote','Payouts','/admin/payouts','admin/payouts*']]]];
-  } elseif ($type === 'agent') {
+            ['Partners', [['handshake','Agents','/admin/agents','admin/agents*'], ['banknote','Payouts','/admin/payouts','admin/payouts*']]],
+            ['System', [['settings','Settings','/admin/settings','admin/settings*']]]];  } elseif ($type === 'agent') {
     $nav = [['Agent', [['layout-dashboard','Dashboard','/agent','agent'], ['building-2','My customers','/agent/customers','agent/customers*'], ['coins','Commissions','/agent/commissions','agent/commissions*'],
             ['banknote','Payouts','/agent/payouts','agent/payouts*'], ['wallet','Payment settings','/agent/settings','agent/settings*']]]];
   } else {

@@ -25,7 +25,7 @@
 <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
   <x-stat label="Businesses referred" :value="$customers" icon="building-2" tone="blue" />
   <x-stat label="Paying now" :value="$paying" icon="badge-check" tone="emerald" />
-  <x-stat label="On hold" :value="\App\Support\Money::format($onHold)" icon="hourglass" tone="amber" :hint="Released on the monthly payout date" />
+  <x-stat label="On hold" :value="\App\Support\Money::format($onHold)" icon="hourglass" tone="amber" hint="Released on the monthly payout date" />
   <x-stat label="Ready to be paid" :value="\App\Support\Money::format($payable)" icon="wallet" tone="indigo" />
   <x-stat label="Paid to you" :value="\App\Support\Money::format($paid)" icon="banknote" tone="emerald" />
 </div>

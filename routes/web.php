@@ -198,6 +198,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'type:super_admin'])
 
     Route::get('/payouts', [Admin\PayoutController::class, 'index'])->name('payouts.index');
     Route::post('/payouts/{agent}/pay', [Admin\PayoutController::class, 'pay']);
+
+    Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');
+    Route::put('/settings', [Admin\SettingsController::class, 'update']);
+    Route::post('/settings/test-razorpay', [Admin\SettingsController::class, 'testRazorpay']);
 });
 
 // ---------------------------------------------------------------- AGENT area
