@@ -11,7 +11,7 @@ return [
     'name' => env('APP_NAME', 'Wantrix'),
 
     // --- WhatsApp / Meta -------------------------------------------------
-    'graph_version' => env('WA_GRAPH_VERSION', 'v25.0'),
+    'graph_version' => env('WA_GRAPH_VERSION', 'v27.0'),
 
     // Comma separated. The FIRST secret must belong to META_APP_ID (used by Embedded Signup).
     'app_secrets' => array_values(array_filter(array_map('trim', explode(',', env('META_APP_SECRET', ''))))),
@@ -68,5 +68,12 @@ return [
         'default_commission_percent' => (float) env('AGENT_DEFAULT_COMMISSION', 20),
         'hold_days' => (int) env('AGENT_COMMISSION_HOLD_DAYS', 7),        // refund window before money becomes payable
         'min_payout_paise' => (int) env('AGENT_MIN_PAYOUT_PAISE', 50000), // Rs 500
+        
+        'payout_mode' => env('AGENT_PAYOUT_MODE', 'next_month'),
+        'payout_day' => (int) env('AGENT_PAYOUT_DAY', 5),
+        'self_signup' => (bool) env('AGENT_SELF_SIGNUP', true),
+        'require_approval' => (bool) env('AGENT_REQUIRE_APPROVAL', true),
     ],
+
+    
 ];

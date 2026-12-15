@@ -32,7 +32,7 @@ class AuthController extends Controller
         $user = $request->user();
         if ($user->is_active === false) {
             Auth::logout();
-            return back()->withErrors(['email' => 'This account is switched off.']);
+            return back()->withErrors(['email' => $user->isAgent() ? 'Your partner account is waiting for approval (or has been switched off).' : 'This account is switched off.']);
         }
 
         $request->session()->regenerate();

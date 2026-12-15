@@ -9,6 +9,7 @@ use App\Models\Vendor;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use App\Support\CommissionSchedule;
 
 /** The Agent portal: referral link, the businesses they brought, commissions, payouts and payment settings. */
 class PortalController extends Controller
@@ -24,6 +25,7 @@ class PortalController extends Controller
         $sum = fn (CommissionStatus ...$statuses) => $agent->commissions()->whereIn('status', array_map(fn ($s) => $s->value, $statuses))->sum('amount_paise');
 
         return view('agent.dashboard', [
+            'nextPayout' => config('wantrix.agents.payout_mode') === 'next_month' ? CommissionSchedule::nextPayoutDate() : null,
             'agent' => $agent,
             'customers' => $agent->vendors()->count(),
             'paying' => $agent->vendors()->get()->filter(fn (Vendor $v) => $v->currentSubscription()?->status->value === 'active')->count(),

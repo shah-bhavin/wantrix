@@ -17,7 +17,7 @@
     @if($agent)<div><label class="label">Internal notes</label><textarea name="notes" rows="2" class="input">{{ old('notes', $agent->notes) }}</textarea></div>
       <label class="flex items-center gap-2"><input type="checkbox" name="is_active" value="1" @checked($agent->is_active) class="rounded"> Active (can log in and earns commission)</label>@endif
     <button class="btn btn-primary">{{ $agent ? 'Save agent' : 'Create agent' }}</button>
-    <p class="hint">Commission is calculated on the price without GST. It stays "on hold" for {{ config('wantrix.agents.hold_days') }} days (refund window) and then becomes ready to pay.</p>
+    <p class="hint">Commission is calculated on the price without GST. It becomes ready to pay on day {{ config('wantrix.agents.payout_day') }} of the month after the member's payment (never earlier than {{ config('wantrix.agents.hold_days') }} days, the refund window).</p>
   </form>
 
   @if($agent)

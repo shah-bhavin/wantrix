@@ -18,6 +18,7 @@ use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TemplateController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\PartnerSignupController;
 
 /*
 |--------------------------------------------------------------------------
@@ -39,6 +40,9 @@ Route::middleware('guest')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::get('/invite/{token}', [AuthController::class, 'showInvite']);
     Route::post('/invite/{token}', [AuthController::class, 'acceptInvite'])->middleware('throttle:10,1');
+    Route::get('/partner/join', [PartnerSignupController::class, 'show']);
+    Route::post('/partner/join', [PartnerSignupController::class, 'store'])->middleware('throttle:10,1');
+
 });
 
 // ---------------------------------------------------------------- any logged-in user

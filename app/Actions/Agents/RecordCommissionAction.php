@@ -7,6 +7,7 @@ use App\Enums\CommissionStatus;
 use App\Models\Commission;
 use App\Models\Payment;
 use App\Services\Billing\InvoiceService;
+use App\Support\CommissionSchedule;
 
 /** After a paid payment: if the business was brought by an agent, create that agent's commission (on hold for a few days). */
 class RecordCommissionAction
@@ -35,7 +36,7 @@ class RecordCommissionAction
         return Commission::create([
             'agent_id' => $agent->id, 'vendor_id' => $vendor->id, 'payment_id' => $payment->id,
             'base_paise' => $base, 'percent' => $agent->commission_percent, 'amount_paise' => $amount,
-            'status' => CommissionStatus::Pending, 'payable_at' => now()->addDays(config('wantrix.agents.hold_days')),
+            'status' => CommissionStatus::Pending, 'payable_at' => CommissionSchedule::payableAt($payment->paid_at),
         ]);
     }
 }

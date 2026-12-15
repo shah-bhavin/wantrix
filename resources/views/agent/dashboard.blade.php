@@ -13,6 +13,10 @@
   </div>
 </div>
 
+@if($nextPayout)
+  <p class="mb-4 text-sm text-slate-600">Next payout date: <b>{{ $nextPayout->format('d M Y') }}</b>. Commission from payments made this month is released the following month.</p>
+@endif
+
 @unless($agent->hasPayoutDetails())
   <div class="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
     <span><b>Add your payment details</b> so we know where to send your commission.</span><a href="{{ route('agent.settings') }}" class="btn btn-primary btn-sm">Add now</a></div>
@@ -21,7 +25,7 @@
 <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
   <x-stat label="Businesses referred" :value="$customers" icon="building-2" tone="blue" />
   <x-stat label="Paying now" :value="$paying" icon="badge-check" tone="emerald" />
-  <x-stat label="On hold" :value="\App\Support\Money::format($onHold)" icon="hourglass" tone="amber" :hint="config('wantrix.agents.hold_days').' day refund window'" />
+  <x-stat label="On hold" :value="\App\Support\Money::format($onHold)" icon="hourglass" tone="amber" :hint="Released on the monthly payout date" />
   <x-stat label="Ready to be paid" :value="\App\Support\Money::format($payable)" icon="wallet" tone="indigo" />
   <x-stat label="Paid to you" :value="\App\Support\Money::format($paid)" icon="banknote" tone="emerald" />
 </div>
