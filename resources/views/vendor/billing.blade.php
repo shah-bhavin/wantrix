@@ -31,13 +31,23 @@
   </div>
 </div>
 
+@if($credit['available'] > 0 || $credit['pending'] > 0)
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+  <span><b>Referral credit:</b> @money($credit['available']) available @if($credit['pending'] > 0)· @money($credit['pending']) unlocking soon @endif. It is taken off your next bill automatically.</span>
+  <a href="/referrals" class="link">Refer more businesses</a>
+</div>
+@endif
+
 <h2 class="mb-3 text-lg font-semibold">Choose a plan</h2>
 <div class="mb-8 grid gap-4 md:grid-cols-2 xl:grid-cols-{{ min(4, max(2, $plans->count())) }}">
   @forelse($plans as $plan)
     @php $current = $subscription && $subscription->plan_id === $plan->id && $subscription->status->value === 'active'; @endphp
     <div class="card flex flex-col p-5 {{ $plan->is_popular ? 'ring-2 ring-brand-500' : '' }}">
       <div class="flex items-center justify-between"><div class="text-lg font-bold">{{ $plan->name }}</div>@if($plan->is_popular)<x-badge color="emerald">Popular</x-badge>@endif</div>
-      <div class="mt-2 text-3xl font-bold">@money($plan->price_paise)</div>
+            @php $use = min($credit['available'], $plan->price_paise); @endphp
+      <div class="mt-2 text-3xl font-bold">@money($plan->price_paise - $use)</div>
+      @if($use > 0)<div class="text-xs font-medium text-emerald-700">List price @money($plan->price_paise) − referral credit @money($use)</div>@endif
+
       <div class="text-xs text-slate-500">for {{ $plan->duration_days }} days · incl. GST</div>
       <p class="mt-2 text-sm text-slate-500">{{ $plan->description }}</p>
       <ul class="mt-4 flex-1 space-y-1.5 text-sm text-slate-600">
@@ -70,7 +80,7 @@
       const r = await fetch('/billing/plans/' + planId + '/checkout', {method: 'POST', headers: {'X-CSRF-TOKEN': csrf, 'Accept': 'application/json'}});
       const o = await r.json();
       if (!r.ok) { alert(o.error || o.message || 'Could not start the payment.'); btn.disabled = false; return; }
-
+      if (o.free) { location.href = '/dashboard'; return; }   // credit paid everything
       const rzp = new Razorpay({
         key: o.key, amount: o.amount, currency: o.currency, name: o.name, description: o.description, order_id: o.order_id, prefill: o.prefill,
         theme: {color: '#059669'}, modal: {ondismiss: () => { btn.disabled = false; }},

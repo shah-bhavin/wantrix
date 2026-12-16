@@ -5,6 +5,7 @@ namespace App\Actions\Billing;
 use App\Actions\Agents\CancelCommissionAction;
 use App\Enums\PaymentStatus;
 use App\Models\Payment;
+use App\Services\Billing\CreditService;
 
 /**
  * Razorpay tells us about payments by webhook. This is the safety net: if the customer closed the browser
@@ -12,7 +13,7 @@ use App\Models\Payment;
  */
 class HandleRazorpayWebhookAction
 {
-    public function __construct(protected ConfirmPaymentAction $confirm, protected CancelCommissionAction $cancelCommission) {}
+        public function __construct(protected ConfirmPaymentAction $confirm, protected CancelCommissionAction $cancelCommission, protected CreditService $credits) {}
 
     public function execute(array $payload): string
     {
@@ -43,6 +44,7 @@ class HandleRazorpayWebhookAction
                 if ($payment) {
                     $payment->update(['status' => PaymentStatus::Refunded]);
                     $this->cancelCommission->execute($payment);
+                    $this->credits->cancelRewardForPayment($payment);
                 }
                 return 'refund noted';
         }

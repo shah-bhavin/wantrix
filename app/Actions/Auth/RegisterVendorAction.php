@@ -25,12 +25,18 @@ class RegisterVendorAction
         return DB::transaction(function () use ($data, $referralCode) {
             $agent = $referralCode ? Agent::where('referral_code', $referralCode)->where('is_active', true)->first() : null;
 
+                        // The code belongs either to an agent (freelancer) or to another business. Business codes are 9 characters and start with "biz".
+            $referrer = ($referralCode && ! $agent) ? Vendor::where('referral_code', $referralCode)->first() : null;
+
             $vendor = Vendor::create([
                 'name' => $data['company'],
                 'slug' => Str::slug($data['company']).'-'.Str::lower(Str::random(5)),
                 'email' => $data['email'],
                 'agent_id' => $agent?->id,
+                'referred_by_vendor_id' => $referrer?->id,
             ]);
+
+            $vendor->ensureReferralCode();
 
             $user = User::create([
                 'vendor_id' => $vendor->id, 'type' => UserType::Vendor, 'role' => VendorRole::Owner,

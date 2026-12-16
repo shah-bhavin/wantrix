@@ -5,15 +5,22 @@ namespace App\Actions\Billing;
 use App\Actions\Agents\RecordCommissionAction;
 use App\Enums\PaymentStatus;
 use App\Models\Payment;
+use App\Services\Billing\CreditService;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The payment is genuine (the caller already checked the signature). Mark it paid, switch the plan on,
- * and give the referring agent their commission. Safe to call twice: the second call does nothing.
+ * give the referring agent their commission and the referring business its bill credit.
+ * Safe to call twice: the second call does nothing.
  */
 class ConfirmPaymentAction
 {
-    public function __construct(protected ActivateSubscriptionAction $activate, protected RecordCommissionAction $commission) {}
+    public function __construct(
+        protected ActivateSubscriptionAction $activate,
+        protected RecordCommissionAction $commission,
+        protected RecordVendorReferralRewardAction $reward,
+        protected CreditService $credits,
+    ) {}
 
     public function execute(Payment $payment, ?string $razorpayPaymentId, ?string $method = null, ?string $signature = null): Payment
     {
@@ -28,10 +35,14 @@ class ConfirmPaymentAction
                 'razorpay_signature' => $signature, 'method' => $method, 'failure_reason' => null,
             ]);
 
+            $this->credits->ensureReserved($payment);
+
             $subscription = $this->activate->execute($payment->vendor, $payment->plan);
             $payment->update(['subscription_id' => $subscription->id]);
 
-            $this->commission->execute($payment->fresh());
+            $fresh = $payment->fresh();
+            $this->commission->execute($fresh);      // agent (freelancer) commission
+            $this->reward->execute($fresh);          // business referral credit
             return $payment;
         });
     }

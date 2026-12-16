@@ -25,6 +25,9 @@ class SettingsController extends Controller
             'payout_mode' => 'required|in:next_month,hold_days',
             'payout_day' => 'required|integer|min:1|max:28',
             'hold_days' => 'required|integer|min:0|max:90',
+            'ref_percent' => 'required|numeric|min:0|max:100',
+            'ref_rule' => 'required|in:first_payment,every_payment',
+            'ref_hold_days' => 'required|integer|min:0|max:90',
             'key_id' => ['nullable', 'regex:/^rzp_(test|live)_[A-Za-z0-9]+$/'],
             'key_secret' => 'nullable|string|max:200',
             'webhook_secret' => 'nullable|string|max:200',
@@ -41,6 +44,17 @@ class SettingsController extends Controller
                 'agents.payout_mode' => $data['payout_mode'], 'agents.payout_day' => $data['payout_day'], 'agents.hold_days' => $data['hold_days'],
                 'agents.self_signup' => $request->boolean('self_signup') ? '1' : '0',
                 'agents.require_approval' => $request->boolean('require_approval') ? '1' : '0',
+            ]);
+        }
+
+        // Business referral (bill credit)
+        $referralKeys = ['vendor_referral.enabled', 'vendor_referral.percent', 'vendor_referral.rule', 'vendor_referral.hold_days'];
+        if ($request->boolean('reset_referral')) {
+            PlatformSettings::forget($referralKeys);
+        } else {
+            PlatformSettings::save([
+                'vendor_referral.enabled' => $request->boolean('ref_enabled') ? '1' : '0', 'vendor_referral.percent' => $data['ref_percent'],
+                'vendor_referral.rule' => $data['ref_rule'], 'vendor_referral.hold_days' => $data['ref_hold_days'],
             ]);
         }
 

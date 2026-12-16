@@ -75,5 +75,13 @@ return [
         'require_approval' => (bool) env('AGENT_REQUIRE_APPROVAL', true),
     ],
 
+    // --- Business-to-business referral: the referrer earns BILL CREDIT, never cash ---
+    'vendor_referral' => [
+        'enabled' => (bool) env('VENDOR_REFERRAL_ENABLED', true),
+        'percent' => (float) env('VENDOR_REFERRAL_PERCENT', 10),          // % of what the referred business pays (without GST)
+        'rule' => env('VENDOR_REFERRAL_RULE', 'first_payment'),            // first_payment | every_payment
+        'hold_days' => (int) env('VENDOR_REFERRAL_HOLD_DAYS', 7),          // refund window before the credit can be used
+    ],
+
     
 ];

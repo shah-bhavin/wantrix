@@ -38,6 +38,27 @@
     </div>
     <label class="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" name="reset_agents" value="1" class="rounded"> Reset the agent settings above to the .env values</label>
   </div>
+  
+  
+  {{-- ===================== Business referral (bill credit) ===================== --}}
+  <div class="card max-w-3xl space-y-4 p-6 text-sm">
+    <div class="text-base font-semibold">Business referral: bill credit</div>
+    <p class="text-slate-500">A business that refers another business gets <b>credit on its next bill</b>, not cash. Fully managed in <a href="/admin/credits" class="link">Referral credits</a>.</p>
+    <label class="flex items-center gap-2"><input type="checkbox" name="ref_enabled" value="1" @checked(config('wantrix.vendor_referral.enabled')) class="rounded"> <b>Referral program is ON</b> (VENDOR_REFERRAL_ENABLED)</label>
+    <div class="grid gap-4 sm:grid-cols-3">
+      <div><label class="label">Reward % of the referred business's payment, without GST (VENDOR_REFERRAL_PERCENT)</label>
+        <input name="ref_percent" type="number" step="0.01" min="0" max="100" value="{{ old('ref_percent', config('wantrix.vendor_referral.percent')) }}" class="input"></div>
+      <div><label class="label">Reward on (VENDOR_REFERRAL_RULE)</label>
+        <select name="ref_rule" class="input">
+          <option value="first_payment" @selected(config('wantrix.vendor_referral.rule') === 'first_payment')>First payment only</option>
+          <option value="every_payment" @selected(config('wantrix.vendor_referral.rule') === 'every_payment')>Every payment (renewals too)</option>
+        </select></div>
+      <div><label class="label">Credit unlocks after days (VENDOR_REFERRAL_HOLD_DAYS)</label>
+        <input name="ref_hold_days" type="number" min="0" max="90" value="{{ old('ref_hold_days', config('wantrix.vendor_referral.hold_days')) }}" class="input"><p class="hint">Refund window.</p></div>
+    </div>
+    <label class="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" name="reset_referral" value="1" class="rounded"> Reset the business referral settings above to the .env values</label>
+  </div>
+
 
   {{-- ===================== Payment app ===================== --}}
   <div class="card max-w-3xl space-y-4 p-6 text-sm">

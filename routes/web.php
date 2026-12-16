@@ -12,13 +12,14 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InboxController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\KnowledgeController;
+use App\Http\Controllers\PartnerSignupController;
 use App\Http\Controllers\PipelineController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\ReferralController;
+use App\Http\Controllers\ReferralsController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TemplateController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\PartnerSignupController;
 
 /*
 |--------------------------------------------------------------------------
@@ -61,7 +62,7 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
     Route::post('/billing/plans/{plan}/checkout', [BillingController::class, 'checkout']);
     Route::post('/billing/verify', [BillingController::class, 'verify']);
     Route::get('/billing/payments/{payment}/invoice', [BillingController::class, 'invoice']);
-
+    Route::get('/referrals', [ReferralsController::class, 'index'])->name('referrals');
     Route::middleware(['subscribed', 'writable'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
@@ -197,6 +198,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'type:super_admin'])
     Route::put('/agents/{agent}', [Admin\AgentController::class, 'update']);
 
     Route::get('/payouts', [Admin\PayoutController::class, 'index'])->name('payouts.index');
+    Route::get('/credits', [Admin\CreditController::class, 'index'])->name('credits.index');
+    Route::post('/credits/adjust', [Admin\CreditController::class, 'adjust']);
+    Route::post('/credits/{entry}/cancel', [Admin\CreditController::class, 'cancel']);
     Route::post('/payouts/{agent}/pay', [Admin\PayoutController::class, 'pay']);
 
     Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');

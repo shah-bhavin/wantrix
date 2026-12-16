@@ -22,6 +22,10 @@ class PlatformSettings
         'agents.hold_days' => ['wantrix.agents.hold_days', 'int', false],
         'agents.self_signup' => ['wantrix.agents.self_signup', 'bool', false],
         'agents.require_approval' => ['wantrix.agents.require_approval', 'bool', false],
+        'vendor_referral.enabled' => ['wantrix.vendor_referral.enabled', 'bool', false],
+        'vendor_referral.percent' => ['wantrix.vendor_referral.percent', 'float', false],
+        'vendor_referral.rule' => ['wantrix.vendor_referral.rule', 'string', false],
+        'vendor_referral.hold_days' => ['wantrix.vendor_referral.hold_days', 'int', false],
         'razorpay.key_id' => ['wantrix.razorpay.key_id', 'string', false],
         'razorpay.key_secret' => ['wantrix.razorpay.key_secret', 'string', true],
         'razorpay.webhook_secret' => ['wantrix.razorpay.webhook_secret', 'string', true],
@@ -91,6 +95,7 @@ class PlatformSettings
     protected static function cast(string $value, string $type): mixed
     {
         return match ($type) {
+            'float' => (float) $value,
             'int' => (int) $value,
             'bool' => in_array(strtolower($value), ['1', 'true', 'yes', 'on'], true),
             default => $value,

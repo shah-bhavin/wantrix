@@ -31,6 +31,8 @@ class InvoiceService
             'gst' => $this->taxPaise($payment->amount_paise),
             'total' => $payment->amount_paise,
             'gst_percent' => $this->gstPercent(),
+            'credit' => $payment->credit_paise,
+            'list_price' => $payment->amount_paise + $payment->credit_paise,
         ];
     }
 }

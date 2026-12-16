@@ -7,6 +7,7 @@ use App\Actions\Billing\CreatePaymentOrderAction;
 use App\Enums\PaymentStatus;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Services\Billing\CreditService;
 use App\Services\Billing\InvoiceService;
 use App\Services\Billing\PaymentGateway;
 use App\Services\Billing\PaymentGatewayException;
@@ -16,14 +17,19 @@ use Illuminate\Http\Request;
 /** The Billing page: current plan, plans to buy, payment history, invoices. Works even when the plan has ended. */
 class BillingController extends Controller
 {
-    public function index(Request $request, UsageService $usage, PaymentGateway $gateway)
+    public function index(Request $request, UsageService $usage, PaymentGateway $gateway, CreditService $credits)
     {
         $vendor = $request->user()->vendor;
+        $credits->releaseStaleReservations($vendor);
+        $vendor = $request->user()->vendor;
         return view('vendor.billing', [
-            'vendor' => $vendor, 'subscription' => $vendor->currentSubscription(), 'usage' => $usage->summary($vendor),
+            'vendor' => $vendor,
+            'subscription' => $vendor->currentSubscription(),
+            'usage' => $usage->summary($vendor),
             'plans' => Plan::where('is_active', true)->where('price_paise', '>', 0)->orderBy('sort_order')->get(),
             'payments' => $vendor->payments()->with('plan')->where('status', '!=', PaymentStatus::Created->value)->limit(30)->get(),
             'gatewayReady' => $gateway->isConfigured(),
+            'credit' => ['available' => $credits->available($vendor), 'pending' => $credits->pending($vendor)],
         ]);
     }
 
@@ -37,9 +43,19 @@ class BillingController extends Controller
             return response()->json(['error' => $e->getMessage()], 422);
         }
 
+                // Referral credit paid the whole bill: no Razorpay popup is needed.
+        if ($payment->status === PaymentStatus::Paid) {
+            session()->flash('status', 'Your plan is active. The bill was paid fully with your referral credit.');
+            return response()->json(['free' => true]);
+        }
+
         return response()->json([
-            'key' => $gateway->publicKey(), 'order_id' => $payment->razorpay_order_id, 'amount' => $payment->amount_paise, 'currency' => $payment->currency,
-            'name' => config('wantrix.name'), 'description' => $plan->name.' ('.$plan->duration_days.' days)',
+            'key' => $gateway->publicKey(),
+            'order_id' => $payment->razorpay_order_id,
+            'amount' => $payment->amount_paise,
+            'currency' => $payment->currency,
+            'name' => config('wantrix.name'),
+            'description' => $plan->name . ' (' . $plan->duration_days . ' days)',
             'prefill' => ['name' => $request->user()->name, 'email' => $request->user()->email, 'contact' => $request->user()->phone],
         ]);
     }
