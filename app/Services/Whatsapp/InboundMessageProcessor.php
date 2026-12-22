@@ -17,6 +17,7 @@ use App\Models\WhatsappAccount;
 use App\Services\Webhooks\OutboundWebhookDispatcher;
 use App\Support\VendorContext;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Turns what Meta sends us (the webhook) into rows: contacts, conversations and messages.
@@ -102,6 +103,16 @@ class InboundMessageProcessor
             return;                                                            // nothing to do, or Meta sent it twice
         }
 
+        // The customer deleted a message (or edited one, or sent a type WhatsApp does not pass on). These are NOT new chat bubbles.
+        if (($m['type'] ?? '') === 'revoke') {
+            $this->hideMessage($m['revoke']['original_message_id'] ?? null);          // exact: only sent for WhatsApp Business app (coexistence) users
+            return;
+        }
+        if (($m['type'] ?? '') === 'unsupported') {
+            $this->handleUnsupported($account, $m, $wa);
+            return;
+        }
+
         $contact = Contact::firstOrCreate(['wa_id' => $wa], ['name' => $profileName, 'source' => 'inbound']);
         $isNewContact = $contact->wasRecentlyCreated;
         if ($profileName && ! $contact->name) {
@@ -145,6 +156,49 @@ class InboundMessageProcessor
         }
     }
 
+    /** Mark one message as deleted by its WhatsApp id. */
+    protected function hideMessage(?string $wamid): void
+    {
+        if ($wamid) {
+            Message::where('wamid', $wamid)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+        }
+    }
+
+    /**
+     * Meta sends an "unsupported message" (error 131051) when a customer deletes a message, edits one, or sends a poll/pin.
+     * Meta does NOT say which message was deleted, so for a delete we hide the customer's latest message in that chat.
+     */
+    protected function handleUnsupported(WhatsappAccount $account, array $m, string $wa): void
+    {
+        if (! empty($m['id']) && ! Cache::add('wantrix:unsupported:'.$m['id'], 1, now()->addDays(3))) {
+            return;                                                                  // Meta delivered the same event twice
+        }
+
+        $contact = Contact::where('wa_id', $wa)->first();
+        $conversation = $contact ? Conversation::where('whatsapp_account_id', $account->id)->where('contact_id', $contact->id)->first() : null;
+        if (! $conversation) {
+            return;
+        }
+
+        $category = $m['unsupported']['type'] ?? null;
+        if (! $category) {                                                           // most likely "delete for everyone"
+            Message::where('conversation_id', $conversation->id)->where('direction', MessageDirection::In->value)->whereNull('revoked_at')
+                ->where('created_at', '>=', now()->subHours((int) config('wantrix.deleted_message_window_hours', 48)))
+                ->latest('id')->limit(1)->get()->each->update(['revoked_at' => now()]);
+            return;
+        }
+
+        $text = $category === 'edit'
+            ? '✏️ The customer edited an earlier message. WhatsApp does not send the new text to business apps.'
+            : '⚠️ The customer sent something WhatsApp cannot pass on ('.str_replace('_', ' ', (string) $category).'). Ask them to type it as a normal message.';
+
+        Message::create([
+            'conversation_id' => $conversation->id, 'whatsapp_account_id' => $account->id, 'wamid' => $m['id'] ?? null,
+            'direction' => MessageDirection::In, 'type' => MessageType::System, 'body' => $text, 'status' => MessageStatus::Received, 'source' => MessageSource::Contact,
+        ]);
+        $conversation->update(['last_message_at' => now()]);
+    }
+
     /** @return array{0: ?string, 1: ?array} text to show + extra data (media id etc.) */
     protected function readContent(MessageType $type, array $m): array
     {
@@ -157,7 +211,14 @@ class InboundMessageProcessor
             MessageType::Reaction => $m['reaction']['emoji'] ?? '',
             default => $type->preview(),
         };
-        $payload = ($type->hasMediaFile() || $type === MessageType::Location) ? ($m[$type->value] ?? null) : null;
+        // Keep the id of a tapped button / list row, chatbot flows need it to know what the customer chose.
+        $payload = match (true) {
+            $type->hasMediaFile(), $type === MessageType::Location => $m[$type->value] ?? null,
+            $type === MessageType::Interactive => $m['interactive']['button_reply'] ?? $m['interactive']['list_reply'] ?? null,
+            $type === MessageType::Button => ['id' => $m['button']['payload'] ?? null, 'title' => $m['button']['text'] ?? null],
+            default => null,
+        };
         return [$body, $payload];
     }
+
 }

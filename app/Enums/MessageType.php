@@ -16,6 +16,7 @@ enum MessageType: string
     case Button = 'button';
     case Interactive = 'interactive';
     case Unknown = 'unknown';
+    case System = 'system';
 
     /** Human friendly name shown on screen. */
     public function label(): string
@@ -33,6 +34,7 @@ enum MessageType: string
             self::Button => 'Button reply',
             self::Interactive => 'Interactive reply',
             self::Unknown => 'Other',
+            self::System => 'Notice',
         };
     }
 
@@ -52,6 +54,7 @@ enum MessageType: string
             self::Button => 'slate',
             self::Interactive => 'slate',
             self::Unknown => 'slate',
+            self::System => 'amber',
         };
     }
 

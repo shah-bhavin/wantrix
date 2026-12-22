@@ -30,7 +30,6 @@ class InboxController extends Controller
     /** The inbox page: chat list on the left, the open chat in the middle, details on the right. */
     // public function index(Request $request, ?Conversation $conversation = null)
     // {
-
     //     $data = $this->listData($request) + ['active' => null];
 
     //     if ($conversation?->exists) {
@@ -50,44 +49,43 @@ class InboxController extends Controller
     //     return view('vendor.inbox.index', $data);
     // }
 
-    
-public function index(Request $request, ?Conversation $conversation = null)
-{
-    $data = $this->listData($request);
+    public function index(Request $request, ?Conversation $conversation = null)
+    {
+        $data = $this->listData($request);
 
-    $data['active'] = null;
+        $data['active'] = null;
 
-    if ($conversation?->exists) {
-        $conversation->load('contact.tags', 'account', 'assignee');
+        if ($conversation?->exists) {
+            $conversation->load('contact.tags', 'account', 'assignee');
 
-        $data['active'] = $conversation;
-        $data['messages'] = $conversation->messages()
-            ->orderBy('id')
-            ->limit(300)
-            ->get();
+            $data['active'] = $conversation;
+            $data['messages'] = $conversation->messages()
+                ->orderBy('id')
+                ->limit(300)
+                ->get();
 
-        $data['notes'] = $conversation->notes()->with('user')->get();
+            $data['notes'] = $conversation->notes()->with('user')->get();
 
-        $data['team'] = User::where(
-            'vendor_id',
-            $request->user()->vendor_id
-        )->get(['id', 'name']);
+            $data['team'] = User::where(
+                'vendor_id',
+                $request->user()->vendor_id
+            )->get(['id', 'name']);
 
-        $data['templates'] = Template::where(
-            'status',
-            TemplateStatus::Approved->value
-        )
-            ->where(
-                'whatsapp_account_id',
-                $conversation->whatsapp_account_id
+            $data['templates'] = Template::where(
+                'status',
+                TemplateStatus::Approved->value
             )
-            ->get();
+                ->where(
+                    'whatsapp_account_id',
+                    $conversation->whatsapp_account_id
+                )
+                ->get();
 
-        $data['pipelines'] = Pipeline::with('stages')->get();
+            $data['pipelines'] = Pipeline::with('stages')->get();
+        }
+
+        return view('vendor.inbox.index', $data);
     }
-
-    return view('vendor.inbox.index', $data);
-}
 
 
     /** Refreshed every few seconds by the page. Returns only the chat list HTML. */
@@ -261,6 +259,14 @@ public function index(Request $request, ?Conversation $conversation = null)
             'value' => $data['value'] ?? 0
         ]);
         return back()->with('status', 'Deal added to the pipeline.');
+    }
+
+    /** WhatsApp does not tell us WHICH message a customer deleted, so a team member can hide it by hand. */
+    public function toggleDeleted(Message $message)
+    {
+        abort_if($message->isOutgoing(), 422, 'Only customer messages can be hidden.');
+        $message->update(['revoked_at' => $message->revoked_at ? null : now()]);
+        return back();
     }
 
     /** Streams a customer's photo/file from Meta. Only logged-in team members can open it. */

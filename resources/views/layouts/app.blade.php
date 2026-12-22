@@ -1,97 +1,143 @@
 <!doctype html>
-<html lang="en" class="h-full bg-slate-50">
+<html lang="en" class="h-full">
 @php
   $user = auth()->user();
   $type = $user->type->value;
-  $theme = ['super_admin' => 'indigo', 'agent' => 'blue', 'vendor' => 'emerald'][$type];
   $vendor = $type === 'vendor' ? $user->vendor : null;
+  $full = request()->is('inbox*');                        // the inbox uses the whole screen, like WhatsApp Web
 
   // [icon, label, url, active-pattern]
   if ($type === 'super_admin') {
     $nav = [['Overview', [['layout-dashboard','Dashboard','/admin','admin'], ['credit-card','Plans','/admin/plans','admin/plans*'], ['building-2','Businesses','/admin/vendors','admin/vendors*'],
             ['receipt','Payments','/admin/payments','admin/payments*']]],
             ['Partners', [['handshake','Agents','/admin/agents','admin/agents*'], ['banknote','Payouts','/admin/payouts','admin/payouts*'], ['gift','Referral credits','/admin/credits','admin/credits*']]],
-            ['System', [['settings','Settings','/admin/settings','admin/settings*']]]];  } 
-  elseif ($type === 'agent') {
-    $nav = [['Agent', [['layout-dashboard','Dashboard','/agent','agent'], ['building-2','My customers','/agent/customers','agent/customers*'], ['coins','Commissions','/agent/commissions','agent/commissions*'],
+            ['System', [['settings','Settings','/admin/settings','admin/settings*']]]];
+  } elseif ($type === 'agent') {
+    $nav = [['Partner', [['layout-dashboard','Dashboard','/agent','agent'], ['building-2','My customers','/agent/customers','agent/customers*'], ['coins','Commissions','/agent/commissions','agent/commissions*'],
             ['banknote','Payouts','/agent/payouts','agent/payouts*'], ['wallet','Payment settings','/agent/settings','agent/settings*']]]];
   } else {
     $work = [['layout-dashboard','Dashboard','/dashboard','dashboard'], ['message-circle','Inbox','/inbox','inbox*'], ['users','Contacts','/contacts','contacts*'], ['kanban','Pipeline','/pipeline','pipeline*']];
-    $grow = [];
-    if ($user->isVendorAdmin()) {
-      $grow = [['file-text','Templates','/templates','templates*'], ['megaphone','Campaigns','/campaigns','campaigns*'], ['zap','Automations','/automations','automations*'],
-               ['book-open','Knowledge base','/knowledge','knowledge*'], ['plug','Integrations','/integrations','integrations*']];
-    }
     $nav = [['Work', $work]];
-    if ($grow) $nav[] = ['Grow', $grow];
+    if ($user->isVendorAdmin()) {
+      $nav[] = ['Grow', [['file-text','Templates','/templates','templates*'], ['megaphone','Campaigns','/campaigns','campaigns*'], ['bot','Chatbots','/bots','bots*'], ['zap','Automations','/automations','automations*'],
+               ['book-open','Knowledge base','/knowledge','knowledge*'], ['plug','Integrations','/integrations','integrations*']]];
+    }
     $manage = [['gift','Refer & earn','/referrals','referrals*'], ['credit-card','Billing','/billing','billing*']];
     if ($user->isVendorAdmin()) array_unshift($manage, ['settings','Settings','/settings/accounts','settings*']);
     $nav[] = ['Manage', $manage];
   }
   $sub = $vendor?->currentSubscription();
   $daysLeft = $vendor?->daysLeft();
+  $unread = ($vendor && $vendor->hasAccess()) ? \App\Models\Conversation::where('unread_count', '>', 0)->count() : 0;
+  $initial = strtoupper(mb_substr($user->name, 0, 1));
 @endphp
 <head>
   <title>@yield('title', 'Dashboard') · {{ config('wantrix.name') }}</title>
   @include('layouts._head')
 </head>
-<body class="h-full font-sans text-slate-800 antialiased">
-<div x-data="{ open: false }" class="min-h-full lg:flex">
+<body class="h-full overflow-hidden bg-wa-bg font-sans text-slate-800 antialiased"
+      x-data="{ collapsed: JSON.parse(localStorage.getItem('wxSidebar') ?? 'false'), mobile: false, userMenu: false }"
+      x-init="$watch('collapsed', v => localStorage.setItem('wxSidebar', JSON.stringify(v)))">
+<div class="flex h-full">
 
-  {{-- mobile top bar --}}
-  <header class="flex items-center justify-between bg-slate-900 px-4 py-3 text-white lg:hidden">
-    <span class="font-semibold">{{ config('wantrix.name') }}</span>
-    <button @click="open = !open" class="rounded-lg bg-white/10 p-2"><i data-lucide="menu" class="h-5 w-5"></i></button>
-  </header>
+  <div x-show="mobile" x-cloak @click="mobile = false" class="fixed inset-0 z-30 bg-black/50 lg:hidden"></div>
 
-  {{-- sidebar --}}
-  <aside :class="open ? 'block' : 'hidden'" class="w-full shrink-0 bg-slate-900 text-slate-300 lg:sticky lg:top-0 lg:block lg:h-screen lg:w-64 lg:overflow-y-auto">
-    <div class="hidden items-center gap-2 px-5 py-5 lg:flex">
-      <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white"><i data-lucide="message-square-text" class="h-5 w-5"></i></div>
-      <div><div class="font-bold leading-none text-white">{{ config('wantrix.name') }}</div><div class="mt-1 text-[11px] text-slate-400">{{ $user->type->label() }}</div></div>
+  {{-- ============ SIDEBAR (full width, or a thin icon rail when collapsed) ============ --}}
+  <aside :class="[collapsed ? 'lg:w-[4.5rem]' : 'lg:w-64', mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0']"
+         class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-wa-dark text-slate-300 transition-all duration-200 lg:static">
+    <div class="flex h-16 items-center gap-3 border-b border-white/5 px-4" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
+      <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-wa-green text-wa-dark"><i data-lucide="message-square-text" class="h-5 w-5"></i></div>
+      <div :class="collapsed ? 'lg:hidden' : ''" class="min-w-0">
+        <div class="truncate text-base font-extrabold leading-none tracking-tight text-white">{{ config('wantrix.name') }}</div>
+        <div class="mt-1 truncate text-[11px] text-slate-400">{{ $user->type->label() }}</div>
+      </div>
     </div>
-    <nav class="space-y-5 px-3 pb-4 pt-2">
+
+    <nav class="thin-scroll flex-1 space-y-4 overflow-y-auto px-3 py-4">
       @foreach($nav as [$group, $items])
         <div>
-          <div class="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $group }}</div>
+          <div :class="collapsed ? 'lg:hidden' : ''" class="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $group }}</div>
+          <div :class="collapsed ? 'lg:mx-3 lg:mb-2 lg:border-t lg:border-white/10' : 'hidden'" class="hidden"></div>
           @foreach($items as [$icon, $label, $url, $pattern])
-            <a href="{{ $url }}" class="mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->is($pattern) ? 'bg-brand-600 text-white shadow' : 'hover:bg-white/5 hover:text-white' }}">
-              <i data-lucide="{{ $icon }}" class="h-4 w-4"></i>{{ $label }}
+            @php $active = request()->is($pattern); @endphp
+            <a href="{{ $url }}" class="group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition {{ $active ? 'bg-wa-panel text-white' : 'hover:bg-white/5 hover:text-white' }}" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
+              @if($active)<span class="absolute inset-y-2 left-0 w-1 rounded-r bg-wa-green"></span>@endif
+              <i data-lucide="{{ $icon }}" class="h-[18px] w-[18px] shrink-0 {{ $active ? 'text-wa-green' : '' }}"></i>
+              <span :class="collapsed ? 'lg:hidden' : ''" class="truncate">{{ $label }}</span>
+              @if($label === 'Inbox' && $unread > 0)
+                <span :class="collapsed ? 'lg:absolute lg:right-2 lg:top-1' : 'ml-auto'" class="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-wa-green px-1.5 text-[11px] font-bold text-wa-dark">{{ $unread > 99 ? '99+' : $unread }}</span>
+              @endif
+              <span x-show="collapsed" class="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg lg:group-hover:block">{{ $label }}</span>
             </a>
           @endforeach
         </div>
       @endforeach
     </nav>
-    <div class="border-t border-white/10 px-4 py-4 text-xs">
+
+    <div class="border-t border-white/5 p-3">
       @if($vendor)
-        <div class="mb-3 rounded-xl bg-white/5 p-3">
-          <div class="font-semibold text-white">{{ $vendor->name }}</div>
+        <div :class="collapsed ? 'lg:hidden' : ''" class="mb-3 rounded-xl bg-wa-panel p-3 text-xs">
+          <div class="truncate font-semibold text-white">{{ $vendor->name }}</div>
           @if($sub)<div class="mt-1 text-slate-400">{{ $sub->plan->name }} · {{ $sub->status->label() }}</div>
-            <div class="mt-0.5 {{ $daysLeft <= 3 ? 'text-amber-400' : 'text-slate-400' }}">{{ $daysLeft }} day(s) left</div>
+            <div class="mt-0.5 font-medium {{ $daysLeft <= 3 ? 'text-amber-400' : 'text-wa-green' }}">{{ $daysLeft }} day(s) left</div>
           @else<div class="mt-1 text-red-400">No active plan</div>@endif
         </div>
       @endif
-      <a href="/account" class="flex items-center gap-2 text-slate-300 hover:text-white"><i data-lucide="user-circle" class="h-4 w-4"></i><span class="truncate">{{ $user->name }}</span></a>
-      <form method="POST" action="/logout" class="mt-2">@csrf<button class="flex items-center gap-2 text-slate-400 hover:text-white"><i data-lucide="log-out" class="h-4 w-4"></i>Sign out</button></form>
+
+      <button type="button" @click="collapsed = !collapsed" class="group relative mb-1 hidden w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white lg:flex" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
+        <i data-lucide="chevrons-left" class="h-[18px] w-[18px] transition" :class="collapsed ? 'rotate-180' : ''"></i><span :class="collapsed ? 'lg:hidden' : ''">Collapse menu</span>
+        <span x-show="collapsed" class="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg lg:group-hover:block">Expand menu</span>
+      </button>
+
+      <div class="relative">
+        <button type="button" @click="userMenu = !userMenu" class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-white/5" :class="collapsed ? 'lg:justify-center' : ''">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">{{ $initial }}</span>
+          <span :class="collapsed ? 'lg:hidden' : ''" class="min-w-0"><span class="block truncate text-sm font-medium text-white">{{ $user->name }}</span><span class="block truncate text-[11px] text-slate-400">{{ $user->role?->label() ?? $user->type->label() }}</span></span>
+        </button>
+        <div x-show="userMenu" x-cloak @click.outside="userMenu = false" class="absolute bottom-full left-0 z-50 mb-2 w-48 rounded-xl bg-white py-1 text-sm text-slate-700 shadow-xl ring-1 ring-black/5">
+          <a href="/account" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><i data-lucide="user-circle" class="h-4 w-4"></i> My profile</a>
+          <form method="POST" action="/logout">@csrf<button class="flex w-full items-center gap-2 px-4 py-2 text-left text-red-600 hover:bg-slate-50"><i data-lucide="log-out" class="h-4 w-4"></i> Sign out</button></form>
+        </div>
+      </div>
     </div>
   </aside>
 
-  <main class="min-w-0 flex-1 p-4 lg:p-8">
-    {{-- @if($vendor && $user->isVendorAdmin() && ! \App\Support\QueueHealth::isRunning())
-      <div class="mb-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-        <i data-lucide="server-off" class="mt-0.5 h-4 w-4 shrink-0"></i>
-        <div><b>The background worker is not running.</b> Incoming chats are still saved, but campaigns, automations, bot replies and emails are paused. Ask your developer to run <code>php artisan queue:work</code> and the scheduler (cron).</div>
+  {{-- ============ CONTENT ============ --}}
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header class="flex h-14 shrink-0 items-center justify-between bg-wa-dark px-4 text-white lg:hidden">
+      <div class="flex items-center gap-3"><button @click="mobile = true" class="rounded-lg bg-white/10 p-2"><i data-lucide="menu" class="h-5 w-5"></i></button><span class="font-bold">{{ config('wantrix.name') }}</span></div>
+      <span class="text-xs text-slate-300">@yield('title')</span>
+    </header>
+
+    @unless($full)
+    <header class="hidden h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-8 lg:flex">
+      <div class="text-sm text-slate-500">{{ config('wantrix.name') }} <span class="mx-1 text-slate-300">/</span> <span class="font-semibold text-slate-800">@yield('title')</span></div>
+      <div class="flex items-center gap-4">
+        @if($vendor && $sub)<a href="/billing" class="flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700"><i data-lucide="crown" class="h-3.5 w-3.5"></i>{{ $sub->plan->name }} · {{ $daysLeft }}d left</a>@endif
+        <a href="/account" class="flex items-center gap-2"><span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">{{ $initial }}</span><span class="text-sm font-medium">{{ $user->name }}</span></a>
       </div>
-    @endif --}}
-    @if($vendor && $sub && ($sub->status->value === 'trial' || $daysLeft <= 7))
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
-        <span><b>{{ $sub->status->value === 'trial' ? 'Free trial' : 'Plan ending soon' }}:</b> {{ $daysLeft }} day(s) left.</span>
-        <a href="/billing" class="btn btn-primary btn-sm">Choose a plan</a>
+    </header>
+    @endunless
+
+    <main class="min-h-0 flex-1 {{ $full ? 'flex flex-col overflow-hidden' : 'thin-scroll overflow-y-auto p-4 lg:p-8' }}">
+      <div class="{{ $full ? 'shrink-0 px-4 pt-3 empty:hidden' : '' }}">
+        @if($vendor && $user->isVendorAdmin() && ! \App\Support\QueueHealth::isRunning())
+          <div class="mb-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <i data-lucide="server-off" class="mt-0.5 h-4 w-4 shrink-0"></i>
+            <div><b>The background worker is not running.</b> Incoming chats are still saved, but campaigns, chatbots, automations, bot replies and emails are paused. Ask your developer to run <code>php artisan queue:work</code> and the scheduler (cron).</div>
+          </div>
+        @endif
+        @if($vendor && $sub && ($sub->status->value === 'trial' || $daysLeft <= 7))
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
+            <span><b>{{ $sub->status->value === 'trial' ? 'Free trial' : 'Plan ending soon' }}:</b> {{ $daysLeft }} day(s) left.</span>
+            <a href="/billing" class="btn btn-primary btn-sm">Choose a plan</a>
+          </div>
+        @endif
+        @include('_flash')
       </div>
-    @endif
-    @include('_flash')
-    @yield('content')
-  </main>
+      @yield('content')
+    </main>
+  </div>
 </div>
 <script>lucide.createIcons();</script>
 </body>

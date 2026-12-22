@@ -20,11 +20,14 @@ class Message extends Model
     protected $guarded = [];
     protected $casts = [
         'direction' => MessageDirection::class, 'type' => MessageType::class, 'status' => MessageStatus::class, 'source' => MessageSource::class,
-        'payload' => 'array', 'sent_at' => 'datetime', 'delivered_at' => 'datetime', 'read_at' => 'datetime',
+        'payload' => 'array', 'sent_at' => 'datetime', 'delivered_at' => 'datetime', 'read_at' => 'datetime', 'revoked_at' => 'datetime',
     ];
 
     public function conversation(): BelongsTo { return $this->belongsTo(Conversation::class); }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
+
+    /** The customer deleted this message for everyone. Screens show "This message was deleted" instead of the text. */
+    public function isDeleted(): bool { return $this->revoked_at !== null; }
 
     public function isOutgoing(): bool { return $this->direction === MessageDirection::Out; }
 
@@ -33,7 +36,7 @@ class Message extends Model
     {
         return [
             'id' => $this->id, 'wamid' => $this->wamid, 'conversation_id' => $this->conversation_id,
-            'direction' => $this->direction->value, 'type' => $this->type->value, 'body' => $this->body,
+            'direction' => $this->direction->value, 'type' => $this->type->value, 'body' => $this->revoked_at ? null : $this->body, 'deleted' => $this->revoked_at !== null,
             'status' => $this->status->value, 'source' => $this->source->value, 'error' => $this->error,
             'created_at' => $this->created_at?->toIso8601String(),
         ];

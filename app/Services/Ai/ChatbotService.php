@@ -73,7 +73,7 @@ class ChatbotService
     protected function generate(Conversation $c, AiSetting $settings): string
     {
         $recent = $c->messages()->whereIn('type', [MessageType::Text->value, MessageType::Button->value, MessageType::Interactive->value])
-            ->latest('id')->limit(12)->get()->reverse()->values();
+            ->whereNull('revoked_at')->latest('id')->limit(12)->get()->reverse()->values();
 
         // Build the chat history. The AI needs it to start with the customer and alternate roles.
         $chat = [];

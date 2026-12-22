@@ -6,6 +6,7 @@ use App\Http\Controllers\Agent;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AutomationController;
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\BotController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
@@ -32,18 +33,22 @@ use Illuminate\Support\Facades\Route;
 
 // ---------------------------------------------------------------- public
 Route::get('/', [PublicController::class, 'landing']);
-Route::get('/r/{code}', ReferralController::class);                 // agent referral link
+Route::get('/r/{code}', ReferralController::class);
+
+// Pages Meta asks for when you submit the app for review
+Route::view('/privacy', 'public.privacy');
+Route::view('/terms', 'public.terms');
+Route::view('/data-deletion', 'public.data-deletion');                 // agent referral link
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('/register', [AuthController::class, 'showRegister']);
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
-    Route::get('/invite/{token}', [AuthController::class, 'showInvite']);
-    Route::post('/invite/{token}', [AuthController::class, 'acceptInvite'])->middleware('throttle:10,1');
     Route::get('/partner/join', [PartnerSignupController::class, 'show']);
     Route::post('/partner/join', [PartnerSignupController::class, 'store'])->middleware('throttle:10,1');
-
+    Route::get('/invite/{token}', [AuthController::class, 'showInvite']);
+    Route::post('/invite/{token}', [AuthController::class, 'acceptInvite'])->middleware('throttle:10,1');
 });
 
 // ---------------------------------------------------------------- any logged-in user
@@ -63,6 +68,7 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
     Route::post('/billing/verify', [BillingController::class, 'verify']);
     Route::get('/billing/payments/{payment}/invoice', [BillingController::class, 'invoice']);
     Route::get('/referrals', [ReferralsController::class, 'index'])->name('referrals');
+
     Route::middleware(['subscribed', 'writable'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
@@ -113,6 +119,14 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
             });
 
             Route::middleware('feature:automations')->group(function () {
+                Route::get('/bots', [BotController::class, 'index'])->name('bots.index');
+                Route::get('/bots/create', [BotController::class, 'create']);
+                Route::post('/bots', [BotController::class, 'store']);
+                Route::get('/bots/{flow}/edit', [BotController::class, 'edit']);
+                Route::put('/bots/{flow}', [BotController::class, 'update']);
+                Route::post('/bots/{flow}/toggle', [BotController::class, 'toggle']);
+                Route::delete('/bots/{flow}', [BotController::class, 'destroy']);
+
                 Route::get('/automations', [AutomationController::class, 'index'])->name('automations.index');
                 Route::get('/automations/create', [AutomationController::class, 'create']);
                 Route::post('/automations', [AutomationController::class, 'store']);
@@ -197,15 +211,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'type:super_admin'])
     Route::get('/agents/{agent}/edit', [Admin\AgentController::class, 'edit'])->name('agents.edit');
     Route::put('/agents/{agent}', [Admin\AgentController::class, 'update']);
 
-    Route::get('/payouts', [Admin\PayoutController::class, 'index'])->name('payouts.index');
-    Route::get('/credits', [Admin\CreditController::class, 'index'])->name('credits.index');
-    Route::post('/credits/adjust', [Admin\CreditController::class, 'adjust']);
-    Route::post('/credits/{entry}/cancel', [Admin\CreditController::class, 'cancel']);
-    Route::post('/payouts/{agent}/pay', [Admin\PayoutController::class, 'pay']);
-
     Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');
     Route::put('/settings', [Admin\SettingsController::class, 'update']);
     Route::post('/settings/test-razorpay', [Admin\SettingsController::class, 'testRazorpay']);
+
+    Route::get('/credits', [Admin\CreditController::class, 'index'])->name('credits.index');
+    Route::post('/credits/adjust', [Admin\CreditController::class, 'adjust']);
+    Route::post('/credits/{entry}/cancel', [Admin\CreditController::class, 'cancel']);
+
+    Route::get('/payouts', [Admin\PayoutController::class, 'index'])->name('payouts.index');
+    Route::post('/payouts/{agent}/pay', [Admin\PayoutController::class, 'pay']);
 });
 
 // ---------------------------------------------------------------- AGENT area

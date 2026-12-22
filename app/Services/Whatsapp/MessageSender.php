@@ -28,6 +28,13 @@ class MessageSender
         return $this->deliver($c, MessageType::Text, $body, CloudApi::textPayload($c->contact->wa_id, $body), null, $source, $userId);
     }
 
+    /** Buttons or a list menu (the payload comes from CloudApi::buttonsPayload / listPayload). Only inside the 24-hour window. */
+    public function interactive(Conversation $c, string $displayText, array $payload, array $stored, MessageSource $source = MessageSource::Bot): Message
+    {
+        $this->assertWindowOpen($c);
+        return $this->deliver($c, MessageType::Interactive, $displayText, $payload, $stored, $source, null);
+    }
+
     public function media(Conversation $c, MessageType $type, string $url, ?string $caption, ?string $filename,
         MessageSource $source = MessageSource::User, ?int $userId = null): Message
     {
@@ -46,6 +53,22 @@ class MessageSender
         }
         return $this->deliver($c, MessageType::Template, $t->render($vars),
             CloudApi::templatePayload($c->contact->wa_id, $t->name, $t->language, $vars), ['template' => $t->name, 'vars' => $vars], $source, $userId);
+    }
+
+    /** Quick-reply buttons (max 3). Used by chatbot flows. */
+    public function buttons(Conversation $c, string $text, array $buttons, MessageSource $source = MessageSource::Bot): Message
+    {
+        $this->assertWindowOpen($c);
+        return $this->deliver($c, MessageType::Interactive, $text, CloudApi::buttonsPayload($c->contact->wa_id, $text, $buttons),
+            ['options' => array_column($buttons, 'title')], $source, null);
+    }
+
+    /** List menu (max 10 rows). Used by chatbot flows. */
+    public function list(Conversation $c, string $text, string $buttonLabel, array $rows, MessageSource $source = MessageSource::Bot): Message
+    {
+        $this->assertWindowOpen($c);
+        return $this->deliver($c, MessageType::Interactive, $text, CloudApi::listPayload($c->contact->wa_id, $text, $buttonLabel, $rows),
+            ['options' => array_column($rows, 'title'), 'menu' => $buttonLabel], $source, null);
     }
 
     public function reaction(Conversation $c, Message $target, string $emoji): void

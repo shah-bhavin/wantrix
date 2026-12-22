@@ -59,6 +59,33 @@ class CloudApi
         return ['to' => $to, 'type' => $type, $type => $media];
     }
 
+    /** Up to 3 quick-reply buttons. Button title max 20 characters. */
+    public static function buttonsPayload(string $to, string $body, array $buttons, ?string $footer = null): array
+    {
+        $interactive = [
+            'type' => 'button', 'body' => ['text' => mb_substr($body, 0, 1024)],
+            'action' => ['buttons' => array_map(fn ($b) => ['type' => 'reply', 'reply' => ['id' => (string) $b['id'], 'title' => mb_substr((string) $b['title'], 0, 20)]], array_slice($buttons, 0, 3))],
+        ];
+        if ($footer) {
+            $interactive['footer'] = ['text' => mb_substr($footer, 0, 60)];
+        }
+        return ['to' => $to, 'type' => 'interactive', 'interactive' => $interactive];
+    }
+
+    /** A list menu with up to 10 rows. Row title max 24, description max 72, menu button max 20 characters. */
+    public static function listPayload(string $to, string $body, string $buttonLabel, array $rows): array
+    {
+        return ['to' => $to, 'type' => 'interactive', 'interactive' => [
+            'type' => 'list', 'body' => ['text' => mb_substr($body, 0, 1024)],
+            'action' => ['button' => mb_substr($buttonLabel ?: 'Choose', 0, 20), 'sections' => [[
+                'title' => 'Options',
+                'rows' => array_map(fn ($r) => array_filter([
+                    'id' => (string) $r['id'], 'title' => mb_substr((string) $r['title'], 0, 24), 'description' => isset($r['description']) ? mb_substr((string) $r['description'], 0, 72) : null,
+                ], fn ($v) => $v !== null && $v !== ''), array_slice($rows, 0, 10)),
+            ]]],
+        ]];
+    }
+
     public static function reactionPayload(string $to, string $wamid, string $emoji): array
     {
         return ['to' => $to, 'type' => 'reaction', 'reaction' => ['message_id' => $wamid, 'emoji' => $emoji]];
