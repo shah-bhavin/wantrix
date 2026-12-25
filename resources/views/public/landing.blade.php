@@ -145,7 +145,7 @@
     <div><div class="text-lg font-extrabold text-white">{{ config('wantrix.name') }}</div><p class="mt-2">Customer conversations on WhatsApp, made simple.</p></div>
     <div><div class="mb-2 font-semibold text-white">Product</div><a href="#features" class="block py-0.5 hover:text-white">Features</a><a href="#pricing" class="block py-0.5 hover:text-white">Pricing</a><a href="#faq" class="block py-0.5 hover:text-white">FAQ</a></div>
     <div><div class="mb-2 font-semibold text-white">Company</div><a href="/partner/join" class="block py-0.5 hover:text-white">Partner program</a><a href="/login" class="block py-0.5 hover:text-white">Sign in</a></div>
-    <div><div class="mb-2 font-semibold text-white">Legal</div><a href="/privacy" class="block py-0.5 hover:text-white">Privacy policy</a><a href="/terms" class="block py-0.5 hover:text-white">Terms of service</a><a href="/data-deletion" class="block py-0.5 hover:text-white">Data deletion</a></div>
+    <div><div class="mb-2 font-semibold text-white">Legal</div><a href="/privacy" class="block py-0.5 hover:text-white">Privacy policy</a><a href="/terms" class="block py-0.5 hover:text-white">Terms of service</a><a href="/data-deletion" class="block py-0.5 hover:text-white">Data deletion</a><a href="/contact" class="block py-0.5 hover:text-white">Contact Us</a></div>
   </div><div class="mx-auto mt-8 max-w-7xl border-t border-white/10 pt-6 text-xs">© {{ date('Y') }} {{ config('wantrix.billing.company.name') }}. WhatsApp is a trademark of Meta Platforms, Inc. This product is not affiliated with or endorsed by Meta.</div></footer>
 </div>
 @endsection

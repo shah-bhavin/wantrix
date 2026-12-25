@@ -39,6 +39,7 @@ Route::get('/r/{code}', ReferralController::class);
 Route::view('/privacy', 'public.privacy');
 Route::view('/terms', 'public.terms');
 Route::view('/data-deletion', 'public.data-deletion');                 // agent referral link
+Route::view('/contact', 'public.contact');                 // agent referral link
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
