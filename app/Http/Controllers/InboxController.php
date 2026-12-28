@@ -28,27 +28,6 @@ use Illuminate\Support\Str;
 class InboxController extends Controller
 {
     /** The inbox page: chat list on the left, the open chat in the middle, details on the right. */
-    // public function index(Request $request, ?Conversation $conversation = null)
-    // {
-    //     $data = $this->listData($request) + ['active' => null];
-
-    //     if ($conversation?->exists) {
-    //         $conversation->load('contact.tags', 'account', 'assignee');
-    //         $conversation->update(['unread_count' => 0]);
-    //         $this->tellMetaItWasRead($conversation);
-
-    //         $data += [
-    //             'active' => $conversation,
-    //             'messages' => $conversation->messages()->orderBy('id')->limit(300)->get(),
-    //             'notes' => $conversation->notes()->with('user')->get(),
-    //             'team' => User::where('vendor_id', $request->user()->vendor_id)->get(['id', 'name']),
-    //             'templates' => Template::where('status', TemplateStatus::Approved->value)->where('whatsapp_account_id', $conversation->whatsapp_account_id)->get(),
-    //             'pipelines' => Pipeline::with('stages')->get(),
-    //         ];
-    //     }
-    //     return view('vendor.inbox.index', $data);
-    // }
-
     public function index(Request $request, ?Conversation $conversation = null)
     {
         $data = $this->listData($request);
@@ -87,7 +66,6 @@ class InboxController extends Controller
         return view('vendor.inbox.index', $data);
     }
 
-
     /** Refreshed every few seconds by the page. Returns only the chat list HTML. */
     public function list(Request $request)
     {
@@ -119,14 +97,12 @@ class InboxController extends Controller
             $query->where('whatsapp_account_id', $accountId);
         }
         if ($search !== '') {
-            $query->whereHas('contact', fn($c) => $c->where('name', 'like', "%{$search}%")->orWhere('wa_id', 'like', '%' . preg_replace('/\D+/', '', $search) . '%'));
+            $query->whereHas('contact', fn ($c) => $c->where('name', 'like', "%{$search}%")->orWhere('wa_id', 'like', '%'.preg_replace('/\D+/', '', $search).'%'));
         }
 
         return [
             'conversations' => $query->orderByRaw('COALESCE(last_message_at, created_at) DESC')->limit(100)->get(),
-            'filter' => $filter,
-            'accountId' => $accountId,
-            'search' => $search,
+            'filter' => $filter, 'accountId' => $accountId, 'search' => $search,
             'accounts' => WhatsappAccount::orderBy('name')->get(['id', 'name', 'display_phone']),
             'counts' => [
                 'unread' => Conversation::where('unread_count', '>', 0)->count(),
@@ -162,17 +138,17 @@ class InboxController extends Controller
     public function poll(Request $request, Conversation $conversation)
     {
         $messages = $conversation->messages()->where('id', '>', (int) $request->query('after', 0))->orderBy('id')->get();
-        if ($messages->isNotEmpty() && $messages->contains(fn($m) => ! $m->isOutgoing())) {
+        // The chat is open on screen, so it counts as read (index() no longer does this itself).
+        if ($conversation->unread_count > 0) {
             $conversation->update(['unread_count' => 0]);
         }
-        return response()->json($messages->map(fn($m) => ['id' => $m->id, 'html' => view('vendor.inbox._bubble', ['m' => $m])->render()]));
+        return response()->json($messages->map(fn ($m) => ['id' => $m->id, 'html' => view('vendor.inbox._bubble', ['m' => $m])->render()]));
     }
 
     public function send(Request $request, Conversation $conversation, MessageSender $sender)
     {
         $request->validate([
-            'body' => 'nullable|string|max:4096',
-            'template_id' => 'nullable|integer',
+            'body' => 'nullable|string|max:4096', 'template_id' => 'nullable|integer',
             'attachment' => 'nullable|file|max:16384|mimes:jpg,jpeg,png,webp,mp4,3gp,mp3,ogg,aac,amr,m4a,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv',
         ]);
         $conversation->load('contact', 'account.vendor');
@@ -181,19 +157,17 @@ class InboxController extends Controller
         try {
             if ($request->filled('template_id')) {
                 $template = Template::findOrFail($request->input('template_id'));
-                $vars = array_values(array_filter((array) $request->input('vars', []), fn($v) => $v !== null));
+                $vars = array_values(array_filter((array) $request->input('vars', []), fn ($v) => $v !== null));
                 $sender->template($conversation, $template, $vars, MessageSource::User, $userId);
             } elseif ($request->hasFile('attachment')) {
                 $file = $request->file('attachment');
                 $mime = (string) $file->getMimeType();
                 $type = match (true) {
-                    str_starts_with($mime, 'image/') => MessageType::Image,
-                    str_starts_with($mime, 'video/') => MessageType::Video,
-                    str_starts_with($mime, 'audio/') => MessageType::Audio,
-                    default => MessageType::Document,
+                    str_starts_with($mime, 'image/') => MessageType::Image, str_starts_with($mime, 'video/') => MessageType::Video,
+                    str_starts_with($mime, 'audio/') => MessageType::Audio, default => MessageType::Document,
                 };
                 // Stored under a random name with an extension WE detect (never the one the user typed).
-                $path = $file->storeAs('wa-media/' . $conversation->vendor_id, Str::random(24) . '.' . $file->extension(), 'public');
+                $path = $file->storeAs('wa-media/'.$conversation->vendor_id, Str::random(24).'.'.$file->extension(), 'public');
                 $sender->media($conversation, $type, Storage::disk('public')->url($path), $request->input('body'), $file->getClientOriginalName(), MessageSource::User, $userId);
             } elseif (trim((string) $request->input('body')) !== '') {
                 $sender->text($conversation, trim($request->input('body')), MessageSource::User, $userId);
@@ -204,7 +178,7 @@ class InboxController extends Controller
                 $conversation->update(['assigned_to' => $userId, 'status' => ConversationStatus::Open]);
             }
             return back();
-        } catch (SendBlockedException | CloudApiException $e) {
+        } catch (SendBlockedException|CloudApiException $e) {
             return back()->withErrors(['send' => $e->getMessage()])->withInput();
         }
     }
@@ -250,14 +224,8 @@ class InboxController extends Controller
     {
         $data = $request->validate(['pipeline_id' => 'required|integer', 'title' => 'required|string|max:160', 'value' => 'nullable|numeric|min:0']);
         $pipeline = Pipeline::with('stages')->findOrFail($data['pipeline_id']);
-        Deal::create([
-            'pipeline_id' => $pipeline->id,
-            'stage_id' => $pipeline->stages->first()->id,
-            'contact_id' => $conversation->contact_id,
-            'conversation_id' => $conversation->id,
-            'title' => $data['title'],
-            'value' => $data['value'] ?? 0
-        ]);
+        Deal::create(['pipeline_id' => $pipeline->id, 'stage_id' => $pipeline->stages->first()->id, 'contact_id' => $conversation->contact_id,
+            'conversation_id' => $conversation->id, 'title' => $data['title'], 'value' => $data['value'] ?? 0]);
         return back()->with('status', 'Deal added to the pipeline.');
     }
 

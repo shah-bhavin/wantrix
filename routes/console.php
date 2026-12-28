@@ -17,3 +17,4 @@ Schedule::command('wantrix:prune-logs')->dailyAt('03:00');                      
 Schedule::command('queue:work --stop-when-empty --tries=3')
     ->everyMinute()
     ->withoutOverlapping();
+Schedule::command('wantrix:expire-bot-sessions')->everyFiveMinutes();

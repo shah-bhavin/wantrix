@@ -70,9 +70,9 @@
 @empty<tr><td colspan="5"><x-empty icon="receipt" title="No payments yet" /></td></tr>@endforelse
 </tbody></table></div></div>
 
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js" data-navigate-once></script>
 <script>
-  const csrf = document.querySelector('meta[name=csrf-token]').content;
+  var csrf = document.querySelector('meta[name=csrf-token]').content;
   async function buy(planId, btn) {
     btn.disabled = true;
     try {

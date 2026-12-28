@@ -47,7 +47,7 @@
   <button class="btn btn-primary">Save automation</button>
 </form>
 <script>
-  const TPL = @js($templates), TEAM = @js($team), PIPES = @js($pipelines);
+  var TPL = @js($templates), TEAM = @js($team), PIPES = @js($pipelines);
   function autoForm(init) { return { trigger: init.trigger, conditions: init.conditions, actions: init.actions,
     out() { return JSON.stringify(this.actions.map(a => { const c = {...a}; if (c.type === 'send_template') c.vars = (c.varsText || '').split(/\n/).map(s => s.trim()).filter(Boolean); delete c.varsText; return c; })); } }; }
 </script>

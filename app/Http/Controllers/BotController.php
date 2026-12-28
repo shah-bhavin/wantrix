@@ -9,6 +9,7 @@ use App\Enums\TemplateStatus;
 use App\Models\BotFlow;
 use App\Models\Template;
 use App\Models\User;
+use App\Support\BotTemplates;
 use Illuminate\Http\Request;
 
 /** Chatbot builder pages (like AiSensy / WATI flows). */
@@ -16,41 +17,49 @@ class BotController extends Controller
 {
     public function index()
     {
-        return view('vendor.bots.index', ['flows' => BotFlow::withCount('sessions')->latest()->get()]);
+        $flows = BotFlow::withCount([
+            'sessions as active_count' => fn ($q) => $q->whereIn('status', ['waiting', 'delayed']),
+            'sessions as done_count' => fn ($q) => $q->where('status', 'finished'),
+        ])->latest()->get();
+
+        return view('vendor.bots.index', ['flows' => $flows, 'gallery' => BotTemplates::all()]);
     }
 
-    public function create()
+    /** /bots/create?template=lead starts from a ready-made chatbot. */
+    public function create(Request $request)
     {
-        $starter = new BotFlow([
-            'name' => 'Welcome menu', 'trigger' => BotTrigger::Keyword, 'keywords' => ['hi', 'hello', 'menu'], 'match' => 'contains', 'is_active' => true,
-            'nodes' => [
-                ['id' => 'n1', 'type' => 'buttons', 'text' => 'Hi {{first_name}}! How can we help you today?', 'footer' => '',
-                    'options' => [['id' => 'n1_o1', 'title' => 'Our prices', 'goto' => 'n2'], ['id' => 'n1_o2', 'title' => 'Talk to a person', 'goto' => 'n3']]],
-                ['id' => 'n2', 'type' => 'message', 'text' => 'Here is our price list: https://example.com/prices', 'next' => null],
-                ['id' => 'n3', 'type' => 'handoff', 'text' => 'Sure, a team member will reply shortly.'],
-            ],
+        $preset = BotTemplates::get((string) $request->query('template', 'welcome')) ?? BotTemplates::get('welcome');
+
+        $flow = new BotFlow([
+            'name' => $preset['label'], 'trigger' => BotTrigger::from($preset['trigger']), 'keywords' => $preset['keywords'],
+            'match' => $preset['match'], 'nodes' => $preset['nodes'], 'settings' => $preset['settings'], 'is_active' => true,
         ]);
-        return view('vendor.bots.form', ['flow' => $starter] + $this->formData());
+        return view('vendor.bots.form', ['flow' => $flow] + $this->formData(null));
     }
 
     public function edit(BotFlow $flow)
     {
-        return view('vendor.bots.form', ['flow' => $flow] + $this->formData());
+        return view('vendor.bots.form', ['flow' => $flow] + $this->formData($flow->id));
     }
 
-    protected function formData(): array
+    protected function formData(?int $currentId): array
     {
         return [
             'templates' => Template::where('status', TemplateStatus::Approved->value)->get(['id', 'name']),
             'team' => User::where('vendor_id', auth()->user()->vendor_id)->get(['id', 'name']),
+            'otherFlows' => BotFlow::when($currentId, fn ($q) => $q->where('id', '!=', $currentId))->get(['id', 'name']),
             'nodeTypes' => collect(BotNodeType::cases())->mapWithKeys(fn ($t) => [$t->value => $t->label()])->all(),
         ];
     }
 
     protected function rules(): array
     {
-        return ['name' => 'required|string|max:120', 'trigger' => 'required|in:keyword,first_message,default', 'keywords' => 'nullable|string',
-            'match' => 'nullable|in:contains,exact,starts_with', 'nodes' => 'required|json'];
+        return [
+            'name' => 'required|string|max:120', 'trigger' => 'required|in:keyword,first_message,outside_hours,default', 'keywords' => 'nullable|string',
+            'match' => 'nullable|in:contains,exact,starts_with', 'nodes' => 'required|json',
+            'start' => ['nullable', 'regex:/^\d{2}:\d{2}$/'], 'end' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
+            'timeout_minutes' => 'nullable|integer|min:0|max:1440', 'timeout_text' => 'nullable|string|max:300',
+        ];
     }
 
     public function store(Request $request, SaveBotFlowAction $save)
@@ -69,6 +78,16 @@ class BotController extends Controller
     {
         $flow->update(['is_active' => ! $flow->is_active]);
         return back();
+    }
+
+    public function duplicate(BotFlow $flow)
+    {
+        $copy = $flow->replicate(['run_count']);
+        $copy->name = 'Copy of '.$flow->name;
+        $copy->is_active = false;               // a copy starts switched off so two bots never answer the same message
+        $copy->run_count = 0;
+        $copy->save();
+        return redirect('/bots/'.$copy->id.'/edit')->with('status', 'Copy created. Edit it and switch it on.');
     }
 
     public function destroy(BotFlow $flow)

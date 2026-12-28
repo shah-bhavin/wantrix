@@ -7,6 +7,7 @@ use App\Enums\BotTrigger;
 use App\Enums\ConversationStatus;
 use App\Enums\MessageSource;
 use App\Enums\MessageType;
+use App\Jobs\ResumeBotFlowJob;
 use App\Models\BotFlow;
 use App\Models\BotSession;
 use App\Models\Conversation;
@@ -20,19 +21,25 @@ use App\Services\Whatsapp\MessageSender;
 use App\Services\Whatsapp\SendBlockedException;
 use App\Support\Phone;
 use App\Support\SafeUrl;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Runs chatbot flows (like AiSensy / WATI).
  *
  * A flow is a list of steps. The bot runs steps one after another until it reaches a step that needs an
  * answer (buttons, list, question). It then WAITS. When the customer answers, the flow continues from there.
+ * A "Wait" step pauses the flow and a queue job continues it later.
  * Where the customer is inside a flow is remembered in bot_sessions.
  */
 class BotFlowEngine
 {
     protected const MAX_STEPS = 25;      // safety: a mistake in a flow can never loop forever
+    protected const MAX_JUMPS = 5;       // safety: flows that jump to each other
+
+    protected int $jumps = 0;
 
     public function __construct(protected MessageSender $sender, protected AutomationEngine $texts) {}
 
@@ -61,16 +68,33 @@ class BotFlowEngine
             return $this->answer($session, $conversation, $message);
         }
 
-        // 3) A brand-new customer.
+        // 3) Outside working hours (once every 6 hours per chat).
+        if (($flow = $this->outsideHoursFlow()) && ! $this->recentlyHandled($conversation, 6)) {
+            return $this->start($flow, $conversation);
+        }
+
+        // 4) A brand-new customer.
         if ($isNewContact && ($flow = $this->flowFor(BotTrigger::FirstMessage))) {
             return $this->start($flow, $conversation);
         }
 
-        // 4) Default reply when nothing else matched (at most once every 12 hours per chat).
-        if (($flow = $this->flowFor(BotTrigger::Default)) && ! $this->recentlyHandled($conversation)) {
+        // 5) Default reply when nothing else matched (at most once every 12 hours per chat).
+        if (($flow = $this->flowFor(BotTrigger::Default)) && ! $this->recentlyHandled($conversation, 12)) {
             return $this->start($flow, $conversation);
         }
         return false;
+    }
+
+    /** Called by the queue after a "Wait" step. */
+    public function resume(BotSession $session): void
+    {
+        $conversation = Conversation::with('contact', 'account')->find($session->conversation_id);
+        $flow = BotFlow::find($session->bot_flow_id);
+        if (! $conversation || ! $flow || ! $flow->is_active || ! $conversation->bot_enabled || ! $session->current_node) {
+            $session->update(['status' => 'finished']);
+            return;
+        }
+        $this->run($flow, $session, $conversation, $session->current_node);
     }
 
     // ---------------------------------------------------------------- finding flows
@@ -78,6 +102,18 @@ class BotFlowEngine
     protected function flowFor(BotTrigger $trigger): ?BotFlow
     {
         return BotFlow::where('is_active', true)->where('trigger', $trigger->value)->orderBy('id')->first();
+    }
+
+    protected function outsideHoursFlow(): ?BotFlow
+    {
+        foreach (BotFlow::where('is_active', true)->where('trigger', BotTrigger::OutsideHours->value)->orderBy('id')->get() as $flow) {
+            $start = Carbon::parse($flow->settings['start'] ?? '09:00');
+            $end = Carbon::parse($flow->settings['end'] ?? '18:00');
+            if (! now()->between($start, $end)) {
+                return $flow;
+            }
+        }
+        return null;
     }
 
     protected function flowForKeyword(string $text): ?BotFlow
@@ -102,9 +138,9 @@ class BotFlowEngine
         return null;
     }
 
-    protected function recentlyHandled(Conversation $c): bool
+    protected function recentlyHandled(Conversation $c, int $hours): bool
     {
-        return BotSession::where('conversation_id', $c->id)->where('updated_at', '>', now()->subHours(12))->exists();
+        return BotSession::where('conversation_id', $c->id)->where('updated_at', '>', now()->subHours($hours))->exists();
     }
 
     // ---------------------------------------------------------------- running
@@ -149,7 +185,7 @@ class BotFlowEngine
             } elseif ($type === BotNodeType::Question) {
                 $value = trim((string) $message->body);
                 if (! $this->isValid($node['validate'] ?? 'text', $value, $c)) {
-                    $this->say($c, $node['error_text'] ?? "That doesn't look right. Please try again.");
+                    $this->say($c, ($node['error_text'] ?? '') ?: "That doesn't look right. Please try again.");
                     return true;
                 }
                 $vars[$node['var']] = $value;
@@ -166,7 +202,7 @@ class BotFlowEngine
         return true;
     }
 
-    /** Runs steps from $nodeId until the flow ends or a step needs an answer. */
+    /** Runs steps from $nodeId until the flow ends, pauses, or a step needs an answer. */
     protected function run(BotFlow $flow, BotSession $session, Conversation $c, ?string $nodeId): void
     {
         $vars = $session->variables ?? [];
@@ -176,8 +212,32 @@ class BotFlowEngine
             if (! $node) {
                 break;
             }
+            $type = BotNodeType::tryFrom($node['type'] ?? '');
+
+            // Wait: stop now, a queue job continues the flow later.
+            if ($type === BotNodeType::Delay) {
+                $next = $node['next'] ?? null;
+                if ($next) {
+                    $session->update(['current_node' => $next, 'variables' => $vars, 'status' => 'delayed']);
+                    ResumeBotFlowJob::dispatch($session->vendor_id, $session->id, $next)->delay(now()->addMinutes(max(1, min(1440, (int) ($node['minutes'] ?? 1)))));
+                    return;
+                }
+                break;
+            }
+
+            // Jump to another chatbot: that chatbot takes over this chat.
+            if ($type === BotNodeType::GoTo) {
+                $target = BotFlow::where('is_active', true)->find($node['flow_id'] ?? 0);
+                if ($target && ++$this->jumps <= self::MAX_JUMPS) {
+                    $session->update(['variables' => $vars]);
+                    $this->start($target, $c);
+                    return;
+                }
+                break;
+            }
+
             try {
-                [$next, $wait] = $this->execute(BotNodeType::tryFrom($node['type'] ?? ''), $node, $c, $vars);
+                [$next, $wait] = $this->execute($type, $node, $c, $vars);
             } catch (SendBlockedException|CloudApiException $e) {
                 Log::warning("Bot flow {$flow->id}, step {$nodeId} failed: ".$e->getMessage());
                 break;
@@ -201,6 +261,11 @@ class BotFlowEngine
                 $this->say($c, $this->fill($node['text'] ?? '', $c, $vars));
                 return [$next, false];
 
+            case BotNodeType::Media:
+                $this->sender->media($c, MessageType::from($node['media_type'] ?? 'image'), $this->fill($node['url'] ?? '', $c, $vars),
+                    $this->fill($node['caption'] ?? '', $c, $vars) ?: null, $node['filename'] ?? null, MessageSource::Bot);
+                return [$next, false];
+
             case BotNodeType::Buttons:
             case BotNodeType::ListMenu:
             case BotNodeType::Question:
@@ -209,6 +274,15 @@ class BotFlowEngine
 
             case BotNodeType::Condition:
                 return [$this->passes($node, $c, $vars) ? ($node['yes'] ?? null) : ($node['no'] ?? null), false];
+
+            case BotNodeType::SetVariable:
+                $value = $this->fill((string) ($node['value'] ?? ''), $c, $vars);
+                $vars[$node['var']] = $value;
+                $this->saveAnswer($node['save_to'] ?? '', $node['var'], $value, $c);
+                return [$next, false];
+
+            case BotNodeType::Api:
+                return [$this->callApi($node, $c, $vars) ? $next : ($node['error_next'] ?? null), false];
 
             case BotNodeType::Tag:
                 if (! empty($node['tag'])) {
@@ -228,10 +302,14 @@ class BotFlowEngine
                 return [$next, false];
 
             case BotNodeType::Webhook:
-                SafeUrl::assertPublic($node['url'] ?? '');
-                Http::timeout(10)->withoutRedirecting()->post($node['url'], [
-                    'conversation_id' => $c->id, 'wa_id' => $c->contact->wa_id, 'name' => $c->contact->name, 'answers' => $vars,
-                ]);
+                try {
+                    SafeUrl::assertPublic($node['url'] ?? '');
+                    Http::timeout(10)->withoutRedirecting()->post($node['url'], [
+                        'conversation_id' => $c->id, 'wa_id' => $c->contact->wa_id, 'name' => $c->contact->name, 'answers' => $vars,
+                    ]);
+                } catch (Throwable $e) {
+                    Log::warning('Bot webhook failed: '.$e->getMessage());
+                }
                 return [$next, false];
 
             case BotNodeType::Handoff:
@@ -243,6 +321,41 @@ class BotFlowEngine
 
             default:                                                                              // End, or an unknown step
                 return [null, false];
+        }
+    }
+
+    /**
+     * "Call an API" step: asks your server a question and saves parts of the answer as variables.
+     * Example: GET https://shop.com/api/orders/{{order_id}}  with map  "order_status = data.status".
+     */
+    protected function callApi(array $node, Conversation $c, array &$vars): bool
+    {
+        try {
+            $url = $this->fill($node['url'] ?? '', $c, $vars);
+            SafeUrl::assertPublic($url);
+
+            $request = Http::timeout(10)->withoutRedirecting()->acceptJson();
+            if (! empty($node['header_name'])) {
+                $request = $request->withHeaders([$node['header_name'] => $this->fill((string) ($node['header_value'] ?? ''), $c, $vars)]);
+            }
+            $response = strtoupper($node['method'] ?? 'GET') === 'POST'
+                ? $request->withBody($this->fill((string) (($node['body'] ?? '') ?: '{}'), $c, $vars), 'application/json')->post($url)
+                : $request->get($url);
+
+            $vars['api_status'] = (string) $response->status();
+            if (! $response->successful()) {
+                return false;
+            }
+            $json = $response->json() ?? [];
+            foreach ($node['map'] ?? [] as $row) {
+                $value = data_get($json, $row['path']);
+                $vars[$row['var']] = is_scalar($value) ? (string) $value : json_encode($value, JSON_UNESCAPED_UNICODE);
+            }
+            return true;
+        } catch (Throwable $e) {
+            Log::warning('Bot API step failed: '.$e->getMessage());
+            $vars['api_status'] = 'error';
+            return false;
         }
     }
 
@@ -296,6 +409,7 @@ class BotFlowEngine
             'number' => is_numeric($value),
             'email' => (bool) filter_var($value, FILTER_VALIDATE_EMAIL),
             'phone' => Phone::normalize($value, $c->account->vendor->default_country_code) !== null,
+            'date' => strtotime($value) !== false,
             default => $value !== '',
         };
     }

@@ -5,6 +5,8 @@
   $type = $user->type->value;
   $vendor = $type === 'vendor' ? $user->vendor : null;
   $full = request()->is('inbox*');                        // the inbox uses the whole screen, like WhatsApp Web
+  // Normal pages set @section('title'); Livewire pages set #[Title('...')]
+  $pageTitle = trim($__env->yieldContent('title')) ?: ($title ?? 'Dashboard');
 
   // [icon, label, url, active-pattern]
   if ($type === 'super_admin') {
@@ -28,26 +30,29 @@
   }
   $sub = $vendor?->currentSubscription();
   $daysLeft = $vendor?->daysLeft();
-  $unread = ($vendor && $vendor->hasAccess()) ? \App\Models\Conversation::where('unread_count', '>', 0)->count() : 0;
   $initial = strtoupper(mb_substr($user->name, 0, 1));
 @endphp
 <head>
-  <title>@yield('title', 'Dashboard') · {{ config('wantrix.name') }}</title>
-  @include('layouts._head')
+  <title>{{ $pageTitle }} · {{ config('wantrix.name') }}</title>
+  @include('layouts._head', ['spa' => true])
+  @livewireStyles
 </head>
-<body class="h-full overflow-hidden bg-wa-bg font-sans text-slate-800 antialiased"
-      x-data="{ collapsed: JSON.parse(localStorage.getItem('wxSidebar') ?? 'false'), mobile: false, userMenu: false }"
-      x-init="$watch('collapsed', v => localStorage.setItem('wxSidebar', JSON.stringify(v)))">
+<body class="h-full overflow-hidden bg-wa-bg font-sans text-slate-800 antialiased">
 <div class="flex h-full">
 
-  <div x-show="mobile" x-cloak @click="mobile = false" class="fixed inset-0 z-30 bg-black/50 lg:hidden"></div>
+  <div x-data x-show="$store.ui.mobile" x-cloak @click="$store.ui.mobile = false" class="fixed inset-0 z-30 bg-black/50 lg:hidden"></div>
 
-  {{-- ============ SIDEBAR (full width, or a thin icon rail when collapsed) ============ --}}
-  <aside :class="[collapsed ? 'lg:w-[4.5rem]' : 'lg:w-64', mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0']"
+  {{-- ============ SIDEBAR ============
+       @persist keeps it on screen while pages change, so it does not flash or lose its scroll. --}}
+  @persist('sidebar')
+  <aside x-data="{ path: location.pathname, userMenu: false,
+                   isActive(p) { const a = this.path.replace(/^\/+|\/+$/g, ''); const b = p.replace(/^\/+/, ''); return b.endsWith('*') ? a.startsWith(b.slice(0, -1)) : a === b; } }"
+         @wx-nav.window="path = location.pathname; $store.ui.mobile = false"
+         :class="[$store.ui.collapsed ? 'lg:w-[4.5rem]' : 'lg:w-64', $store.ui.mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0']"
          class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-wa-dark text-slate-300 transition-all duration-200 lg:static">
-    <div class="flex h-16 items-center gap-3 border-b border-white/5 px-4" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
+    <div class="flex h-16 items-center gap-3 border-b border-white/5 px-4" :class="$store.ui.collapsed ? 'lg:justify-center lg:px-0' : ''">
       <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-wa-green text-wa-dark"><i data-lucide="message-square-text" class="h-5 w-5"></i></div>
-      <div :class="collapsed ? 'lg:hidden' : ''" class="min-w-0">
+      <div :class="$store.ui.collapsed ? 'lg:hidden' : ''" class="min-w-0">
         <div class="truncate text-base font-extrabold leading-none tracking-tight text-white">{{ config('wantrix.name') }}</div>
         <div class="mt-1 truncate text-[11px] text-slate-400">{{ $user->type->label() }}</div>
       </div>
@@ -56,18 +61,16 @@
     <nav class="thin-scroll flex-1 space-y-4 overflow-y-auto px-3 py-4">
       @foreach($nav as [$group, $items])
         <div>
-          <div :class="collapsed ? 'lg:hidden' : ''" class="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $group }}</div>
-          <div :class="collapsed ? 'lg:mx-3 lg:mb-2 lg:border-t lg:border-white/10' : 'hidden'" class="hidden"></div>
+          <div :class="$store.ui.collapsed ? 'lg:hidden' : ''" class="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ $group }}</div>
+          <div :class="$store.ui.collapsed ? 'lg:mx-3 lg:mb-2 lg:border-t lg:border-white/10' : 'hidden'" class="hidden"></div>
           @foreach($items as [$icon, $label, $url, $pattern])
-            @php $active = request()->is($pattern); @endphp
-            <a href="{{ $url }}" class="group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition {{ $active ? 'bg-wa-panel text-white' : 'hover:bg-white/5 hover:text-white' }}" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
-              @if($active)<span class="absolute inset-y-2 left-0 w-1 rounded-r bg-wa-green"></span>@endif
-              <i data-lucide="{{ $icon }}" class="h-[18px] w-[18px] shrink-0 {{ $active ? 'text-wa-green' : '' }}"></i>
-              <span :class="collapsed ? 'lg:hidden' : ''" class="truncate">{{ $label }}</span>
-              @if($label === 'Inbox' && $unread > 0)
-                <span :class="collapsed ? 'lg:absolute lg:right-2 lg:top-1' : 'ml-auto'" class="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-wa-green px-1.5 text-[11px] font-bold text-wa-dark">{{ $unread > 99 ? '99+' : $unread }}</span>
-              @endif
-              <span x-show="collapsed" class="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg lg:group-hover:block">{{ $label }}</span>
+            <a href="{{ $url }}" class="group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition"
+               :class="[isActive('{{ $pattern }}') ? 'bg-wa-panel text-white' : 'hover:bg-white/5 hover:text-white', $store.ui.collapsed ? 'lg:justify-center lg:px-0' : '']">
+              <span x-show="isActive('{{ $pattern }}')" class="absolute inset-y-2 left-0 w-1 rounded-r bg-wa-green"></span>
+              <i data-lucide="{{ $icon }}" class="h-[18px] w-[18px] shrink-0" :class="isActive('{{ $pattern }}') ? 'text-wa-green' : ''"></i>
+              <span :class="$store.ui.collapsed ? 'lg:hidden' : ''" class="truncate">{{ $label }}</span>
+              @if($label === 'Inbox' && $vendor)<livewire:unread-badge />@endif
+              <span x-show="$store.ui.collapsed" class="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg lg:group-hover:block">{{ $label }}</span>
             </a>
           @endforeach
         </div>
@@ -76,7 +79,7 @@
 
     <div class="border-t border-white/5 p-3">
       @if($vendor)
-        <div :class="collapsed ? 'lg:hidden' : ''" class="mb-3 rounded-xl bg-wa-panel p-3 text-xs">
+        <div :class="$store.ui.collapsed ? 'lg:hidden' : ''" class="mb-3 rounded-xl bg-wa-panel p-3 text-xs">
           <div class="truncate font-semibold text-white">{{ $vendor->name }}</div>
           @if($sub)<div class="mt-1 text-slate-400">{{ $sub->plan->name }} · {{ $sub->status->label() }}</div>
             <div class="mt-0.5 font-medium {{ $daysLeft <= 3 ? 'text-amber-400' : 'text-wa-green' }}">{{ $daysLeft }} day(s) left</div>
@@ -84,15 +87,15 @@
         </div>
       @endif
 
-      <button type="button" @click="collapsed = !collapsed" class="group relative mb-1 hidden w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white lg:flex" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
-        <i data-lucide="chevrons-left" class="h-[18px] w-[18px] transition" :class="collapsed ? 'rotate-180' : ''"></i><span :class="collapsed ? 'lg:hidden' : ''">Collapse menu</span>
-        <span x-show="collapsed" class="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg lg:group-hover:block">Expand menu</span>
+      <button type="button" @click="$store.ui.toggle()" class="group relative mb-1 hidden w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white lg:flex" :class="$store.ui.collapsed ? 'lg:justify-center lg:px-0' : ''">
+        <i data-lucide="chevrons-left" class="h-[18px] w-[18px] transition" :class="$store.ui.collapsed ? 'rotate-180' : ''"></i><span :class="$store.ui.collapsed ? 'lg:hidden' : ''">Collapse menu</span>
+        <span x-show="$store.ui.collapsed" class="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg lg:group-hover:block">Expand menu</span>
       </button>
 
       <div class="relative">
-        <button type="button" @click="userMenu = !userMenu" class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-white/5" :class="collapsed ? 'lg:justify-center' : ''">
+        <button type="button" @click="userMenu = !userMenu" class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-white/5" :class="$store.ui.collapsed ? 'lg:justify-center' : ''">
           <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">{{ $initial }}</span>
-          <span :class="collapsed ? 'lg:hidden' : ''" class="min-w-0"><span class="block truncate text-sm font-medium text-white">{{ $user->name }}</span><span class="block truncate text-[11px] text-slate-400">{{ $user->role?->label() ?? $user->type->label() }}</span></span>
+          <span :class="$store.ui.collapsed ? 'lg:hidden' : ''" class="min-w-0"><span class="block truncate text-sm font-medium text-white">{{ $user->name }}</span><span class="block truncate text-[11px] text-slate-400">{{ $user->role?->label() ?? $user->type->label() }}</span></span>
         </button>
         <div x-show="userMenu" x-cloak @click.outside="userMenu = false" class="absolute bottom-full left-0 z-50 mb-2 w-48 rounded-xl bg-white py-1 text-sm text-slate-700 shadow-xl ring-1 ring-black/5">
           <a href="/account" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><i data-lucide="user-circle" class="h-4 w-4"></i> My profile</a>
@@ -101,17 +104,18 @@
       </div>
     </div>
   </aside>
+  @endpersist
 
   {{-- ============ CONTENT ============ --}}
   <div class="flex min-w-0 flex-1 flex-col">
-    <header class="flex h-14 shrink-0 items-center justify-between bg-wa-dark px-4 text-white lg:hidden">
-      <div class="flex items-center gap-3"><button @click="mobile = true" class="rounded-lg bg-white/10 p-2"><i data-lucide="menu" class="h-5 w-5"></i></button><span class="font-bold">{{ config('wantrix.name') }}</span></div>
-      <span class="text-xs text-slate-300">@yield('title')</span>
+    <header class="flex h-14 shrink-0 items-center justify-between bg-wa-dark px-4 text-white lg:hidden" x-data>
+      <div class="flex items-center gap-3"><button @click="$store.ui.mobile = true" class="rounded-lg bg-white/10 p-2"><i data-lucide="menu" class="h-5 w-5"></i></button><span class="font-bold">{{ config('wantrix.name') }}</span></div>
+      <span class="text-xs text-slate-300">{{ $pageTitle }}</span>
     </header>
 
     @unless($full)
     <header class="hidden h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-8 lg:flex">
-      <div class="text-sm text-slate-500">{{ config('wantrix.name') }} <span class="mx-1 text-slate-300">/</span> <span class="font-semibold text-slate-800">@yield('title')</span></div>
+      <div class="text-sm text-slate-500">{{ config('wantrix.name') }} <span class="mx-1 text-slate-300">/</span> <span class="font-semibold text-slate-800">{{ $pageTitle }}</span></div>
       <div class="flex items-center gap-4">
         @if($vendor && $sub)<a href="/billing" class="flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700"><i data-lucide="crown" class="h-3.5 w-3.5"></i>{{ $sub->plan->name }} · {{ $daysLeft }}d left</a>@endif
         <a href="/account" class="flex items-center gap-2"><span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">{{ $initial }}</span><span class="text-sm font-medium">{{ $user->name }}</span></a>
@@ -135,10 +139,11 @@
         @endif
         @include('_flash')
       </div>
-      @yield('content')
+      {{-- Livewire pages fill $slot. Normal pages use @section('content'). --}}
+      @isset($slot){{ $slot }}@else @yield('content') @endisset
     </main>
   </div>
 </div>
-<script>lucide.createIcons();</script>
+@livewireScripts
 </body>
 </html>

@@ -33,11 +33,21 @@ class SaveBotFlowAction
             $type = BotNodeType::tryFrom($n['type'] ?? '') ?? throw ValidationException::withMessages(['nodes' => 'Unknown step type.']);
             $node = ['id' => (string) $n['id'], 'type' => $type->value];
             $text = trim((string) ($n['text'] ?? ''));
+            $next = $ref($n['next'] ?? null);
 
             switch ($type) {
                 case BotNodeType::Message:
                     $this->need($text, 'a message step');
-                    $node += ['text' => $text, 'next' => $ref($n['next'] ?? null)];
+                    $node += ['text' => $text, 'next' => $next];
+                    break;
+
+                case BotNodeType::Media:
+                    $url = trim((string) ($n['url'] ?? ''));
+                    if (! preg_match('#^https?://#i', $url)) {
+                        throw ValidationException::withMessages(['nodes' => 'An image / video / document step needs a link that starts with https://']);
+                    }
+                    $node += ['media_type' => in_array($n['media_type'] ?? '', ['image', 'video', 'document', 'audio'], true) ? $n['media_type'] : 'image',
+                        'url' => $url, 'caption' => mb_substr(trim((string) ($n['caption'] ?? '')), 0, 1000), 'filename' => trim((string) ($n['filename'] ?? '')), 'next' => $next];
                     break;
 
                 case BotNodeType::Buttons:
@@ -68,13 +78,10 @@ class SaveBotFlowAction
 
                 case BotNodeType::Question:
                     $this->need($text, 'a question step');
-                    $var = strtolower(trim((string) ($n['var'] ?? '')));
-                    if (! preg_match('/^[a-z][a-z0-9_]{0,29}$/', $var)) {
-                        throw ValidationException::withMessages(['nodes' => 'A question needs a variable name with small letters, numbers or _ (for example: city).']);
-                    }
-                    $node += ['text' => $text, 'var' => $var, 'validate' => in_array($n['validate'] ?? '', ['text', 'number', 'email', 'phone'], true) ? $n['validate'] : 'text',
+                    $node += ['text' => $text, 'var' => $this->variable($n['var'] ?? '', 'A question'),
+                        'validate' => in_array($n['validate'] ?? '', ['text', 'number', 'email', 'phone', 'date'], true) ? $n['validate'] : 'text',
                         'save_to' => in_array($n['save_to'] ?? '', ['', 'name', 'email', 'custom'], true) ? ($n['save_to'] ?? '') : '',
-                        'error_text' => trim((string) ($n['error_text'] ?? '')), 'next' => $ref($n['next'] ?? null)];
+                        'error_text' => trim((string) ($n['error_text'] ?? '')), 'next' => $next];
                     break;
 
                 case BotNodeType::Condition:
@@ -82,19 +89,48 @@ class SaveBotFlowAction
                         'value' => (string) ($n['value'] ?? ''), 'yes' => $ref($n['yes'] ?? null), 'no' => $ref($n['no'] ?? null)];
                     break;
 
+                case BotNodeType::SetVariable:
+                    $node += ['var' => $this->variable($n['var'] ?? '', 'A "Set a value" step'), 'value' => (string) ($n['value'] ?? ''),
+                        'save_to' => in_array($n['save_to'] ?? '', ['', 'name', 'email', 'custom'], true) ? ($n['save_to'] ?? '') : '', 'next' => $next];
+                    break;
+
+                case BotNodeType::Api:
+                    $url = trim((string) ($n['url'] ?? ''));
+                    if (! preg_match('#^https?://#i', $url)) {
+                        throw ValidationException::withMessages(['nodes' => 'An API step needs a link that starts with https://']);
+                    }
+                    $map = [];
+                    foreach (preg_split('/\R/', (string) ($n['mapText'] ?? '')) as $line) {      // each line:  variable = path.in.the.answer
+                        if (! str_contains($line, '=')) {
+                            continue;
+                        }
+                        [$var, $path] = array_map('trim', explode('=', $line, 2));
+                        if (preg_match('/^[a-z][a-z0-9_]{0,29}$/', strtolower($var)) && $path !== '') {
+                            $map[] = ['var' => strtolower($var), 'path' => $path];
+                        }
+                    }
+                    $node += ['method' => strtoupper($n['method'] ?? 'GET') === 'POST' ? 'POST' : 'GET', 'url' => $url, 'body' => trim((string) ($n['body'] ?? '')),
+                        'header_name' => trim((string) ($n['header_name'] ?? '')), 'header_value' => trim((string) ($n['header_value'] ?? '')),
+                        'map' => $map, 'next' => $next, 'error_next' => $ref($n['error_next'] ?? null)];
+                    break;
+
+                case BotNodeType::Delay:
+                    $node += ['minutes' => max(1, min(1440, (int) ($n['minutes'] ?? 1))), 'next' => $next];
+                    break;
+
                 case BotNodeType::Tag:
                     $this->need(trim((string) ($n['tag'] ?? '')), 'a tag step');
-                    $node += ['tag' => trim((string) $n['tag']), 'next' => $ref($n['next'] ?? null)];
+                    $node += ['tag' => trim((string) $n['tag']), 'next' => $next];
                     break;
 
                 case BotNodeType::Assign:
-                    $node += ['user_id' => (int) ($n['user_id'] ?? 0) ?: null, 'next' => $ref($n['next'] ?? null)];
+                    $node += ['user_id' => (int) ($n['user_id'] ?? 0) ?: null, 'next' => $next];
                     break;
 
                 case BotNodeType::Template:
                     $template = Template::find($n['template_id'] ?? 0) ?? throw ValidationException::withMessages(['nodes' => 'Choose an approved template for the template step.']);
                     $vars = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) ($n['varsText'] ?? ''))), fn ($v) => $v !== ''));
-                    $node += ['template_id' => $template->id, 'vars' => $vars, 'next' => $ref($n['next'] ?? null)];
+                    $node += ['template_id' => $template->id, 'vars' => $vars, 'next' => $next];
                     break;
 
                 case BotNodeType::Webhook:
@@ -103,7 +139,15 @@ class SaveBotFlowAction
                     } catch (\Throwable $e) {
                         throw ValidationException::withMessages(['nodes' => 'Webhook step: '.$e->getMessage()]);
                     }
-                    $node += ['url' => $n['url'], 'next' => $ref($n['next'] ?? null)];
+                    $node += ['url' => $n['url'], 'next' => $next];
+                    break;
+
+                case BotNodeType::GoTo:
+                    $target = BotFlow::find($n['flow_id'] ?? 0);
+                    if (! $target || $target->id === $flow->id) {
+                        throw ValidationException::withMessages(['nodes' => 'A "Jump to another chatbot" step needs a different chatbot.']);
+                    }
+                    $node += ['flow_id' => $target->id];
                     break;
 
                 case BotNodeType::Handoff:
@@ -125,6 +169,10 @@ class SaveBotFlowAction
         $flow->fill([
             'name' => $data['name'], 'trigger' => $trigger, 'keywords' => $keywords ?: null, 'match' => $data['match'] ?? 'contains',
             'nodes' => $clean, 'start_node' => $clean[0]['id'],
+            'settings' => [
+                'start' => $data['start'] ?? '09:00', 'end' => $data['end'] ?? '18:00',
+                'timeout_minutes' => (int) ($data['timeout_minutes'] ?? 0), 'timeout_text' => trim((string) ($data['timeout_text'] ?? '')),
+            ],
         ])->save();
         return $flow;
     }
@@ -134,5 +182,14 @@ class SaveBotFlowAction
         if ($value === '') {
             throw ValidationException::withMessages(['nodes' => "Please fill in the text of {$what}."]);
         }
+    }
+
+    protected function variable(mixed $value, string $who): string
+    {
+        $var = strtolower(trim((string) $value));
+        if (! preg_match('/^[a-z][a-z0-9_]{0,29}$/', $var)) {
+            throw ValidationException::withMessages(['nodes' => "{$who} needs a variable name with small letters, numbers or _ (for example: city)."]);
+        }
+        return $var;
     }
 }

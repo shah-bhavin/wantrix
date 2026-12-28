@@ -20,6 +20,7 @@ use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\ReferralsController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TemplateController;
+use App\Livewire\Inbox;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -74,15 +75,16 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
         // Shared inbox
-        Route::get('/inbox/list', [InboxController::class, 'list']);
-        Route::post('/inbox/new', [InboxController::class, 'startChat']);
-        Route::get('/inbox/{conversation?}', [InboxController::class, 'index'])->name('inbox');
-        Route::get('/inbox/{conversation}/poll', [InboxController::class, 'poll']);
-        Route::post('/inbox/{conversation}/send', [InboxController::class, 'send']);
-        Route::post('/inbox/{conversation}/ai-draft', [InboxController::class, 'aiDraft']);
-        Route::patch('/inbox/{conversation}', [InboxController::class, 'update']);
-        Route::post('/inbox/{conversation}/notes', [InboxController::class, 'note']);
-        Route::post('/inbox/{conversation}/deal', [InboxController::class, 'createDeal']);
+        Route::livewire('/inbox/{conversation?}', Inbox::class)->name('inbox');
+        // Route::get('/inbox/list', [InboxController::class, 'list']);
+        // Route::post('/inbox/new', [InboxController::class, 'startChat']);
+        // Route::get('/inbox/{conversation?}', [InboxController::class, 'index'])->name('inbox');
+        // Route::get('/inbox/{conversation}/poll', [InboxController::class, 'poll']);
+        // Route::post('/inbox/{conversation}/send', [InboxController::class, 'send']);
+        // Route::post('/inbox/{conversation}/ai-draft', [InboxController::class, 'aiDraft']);
+        // Route::patch('/inbox/{conversation}', [InboxController::class, 'update']);
+        // Route::post('/inbox/{conversation}/notes', [InboxController::class, 'note']);
+        // Route::post('/inbox/{conversation}/deal', [InboxController::class, 'createDeal']);
         Route::get('/media/{message}', [InboxController::class, 'media']);
 
         // Contacts
@@ -126,6 +128,7 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
                 Route::get('/bots/{flow}/edit', [BotController::class, 'edit']);
                 Route::put('/bots/{flow}', [BotController::class, 'update']);
                 Route::post('/bots/{flow}/toggle', [BotController::class, 'toggle']);
+                Route::post('/bots/{flow}/duplicate', [BotController::class, 'duplicate']);
                 Route::delete('/bots/{flow}', [BotController::class, 'destroy']);
 
                 Route::get('/automations', [AutomationController::class, 'index'])->name('automations.index');

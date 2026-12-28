@@ -13,7 +13,7 @@
   <p x-show="msg" x-text="msg" class="mt-3 text-xs" :class="ok ? 'text-emerald-700' : 'text-red-600'"></p>
 </div>
 <script>window.fbAsyncInit = function () { FB.init({appId: '{{ config('wantrix.meta.app_id') }}', autoLogAppEvents: true, xfbml: true, version: '{{ config('wantrix.graph_version') }}'}); };</script>
-<script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script>
+<script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js" data-navigate-once></script>
 <script>
   function embeddedSignup() {
     return {

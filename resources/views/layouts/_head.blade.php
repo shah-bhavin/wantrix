@@ -1,4 +1,5 @@
 @php
+  $spa = $spa ?? false;      // true on the logged-in app: Livewire brings its own Alpine and handles page changes
   // WhatsApp colours: teal-green brand, soft grey app background, pale green chat bubble.
   $brand = ['50' => '#e7f7f1', '100' => '#c8eddf', '200' => '#9ddcc5', '500' => '#00a884', '600' => '#008069', '700' => '#00695a', '800' => '#0b4f45', '900' => '#0b3b33'];
 @endphp
@@ -14,8 +15,10 @@
     colors: { brand: @json($brand), wa: { green: '#25d366', teal: '#008069', dark: '#111b21', panel: '#202c33', bg: '#f0f2f5', out: '#d9fdd3', wall: '#efeae2' } },
   } } };
 </script>
+@unless($spa)
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+@endunless
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" data-navigate-once></script>
 <style>
   [x-cloak]{display:none!important}
   html{scroll-behavior:smooth}
@@ -48,3 +51,42 @@
     .link { @apply font-semibold text-brand-700 hover:underline; }
   }
 </style>
+
+@if($spa)
+{{-- ===== Single-page behaviour (Livewire "wire:navigate") ===== --}}
+<style>#nprogress .bar{background:#25d366!important;height:3px!important}#nprogress .peg{box-shadow:0 0 10px #25d366,0 0 5px #25d366!important}</style>
+<script>
+  // Sidebar state lives in one shared place, so it survives page changes.
+  document.addEventListener('alpine:init', () => {
+    Alpine.store('ui', {
+      collapsed: JSON.parse(localStorage.getItem('wxSidebar') ?? 'false'), mobile: false,
+      toggle() { this.collapsed = ! this.collapsed; localStorage.setItem('wxSidebar', JSON.stringify(this.collapsed)); },
+    });
+  });
+
+  (function () {
+    // 1) Draw the icons again whenever new <i data-lucide> elements appear (page change, live updates, popups).
+    let queued = false;
+    const draw = () => { queued = false; if (window.lucide) lucide.createIcons(); };
+    const schedule = () => { if (! queued) { queued = true; requestAnimationFrame(draw); } };
+    const hasNewIcons = (list) => list.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('i[data-lucide]') || n.querySelector('i[data-lucide]'))));
+    new MutationObserver((list) => { if (hasNewIcons(list)) schedule(); }).observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('livewire:navigated', () => { schedule(); window.dispatchEvent(new CustomEvent('wx-nav')); });
+    document.addEventListener('DOMContentLoaded', schedule);
+
+    // 2) Every normal link inside the app opens without reloading the page.
+    //    Add  data-no-spa  to a link to make it a normal link.
+    const normalLinks = /^\/(logout|login|register|invite|r\/|partner|privacy|terms|data-deletion|media|livewire|api|up$|contacts\/export|billing\/payments)/;
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || ! window.Livewire) return;
+      const a = e.target.closest('a[href]');
+      if (! a || a.target || a.hasAttribute('download') || a.hasAttribute('data-no-spa') || a.hasAttribute('wire:navigate')) return;
+      const url = new URL(a.href, location.href);
+      if (url.origin !== location.origin || url.pathname === '/' || normalLinks.test(url.pathname)) return;
+      if (url.pathname === location.pathname && url.search === location.search) return;
+      e.preventDefault();
+      Livewire.navigate(url.pathname + url.search + url.hash);
+    });
+  })();
+</script>
+@endif

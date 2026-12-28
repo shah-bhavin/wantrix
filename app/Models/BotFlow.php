@@ -12,7 +12,7 @@ class BotFlow extends Model
     use BelongsToVendor;
 
     protected $guarded = [];
-    protected $casts = ['trigger' => BotTrigger::class, 'keywords' => 'array', 'nodes' => 'array', 'is_active' => 'boolean'];
+    protected $casts = ['trigger' => BotTrigger::class, 'keywords' => 'array', 'nodes' => 'array', 'settings' => 'array', 'is_active' => 'boolean'];
 
     public function sessions(): HasMany { return $this->hasMany(BotSession::class); }
 

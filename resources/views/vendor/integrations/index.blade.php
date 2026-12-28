@@ -92,5 +92,5 @@
     <td><x-badge :color="$l->status->color()">{{ $l->status->label() }}</x-badge></td><td class="text-xs text-slate-600">{{ $l->detail }}</td></tr>
   @empty<tr><td colspan="6" class="p-6 text-center text-slate-500">No activity yet.</td></tr>@endforelse</tbody></table></div></div>
 </section>
-<script>const TPL = @js($templates), TOPICS = @js($topics);</script>
+<script>var TPL = @js($templates), TOPICS = @js($topics);</script>
 @endsection
