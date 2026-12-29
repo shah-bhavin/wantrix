@@ -3,12 +3,16 @@
 use App\Http\Controllers\Api\McpController;
 use App\Http\Controllers\Api\V1Controller;
 use App\Http\Controllers\IntegrationWebhookController;
+use App\Http\Controllers\MetaLeadWebhookController;
 use App\Http\Controllers\RazorpayWebhookController;
 use App\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
 
 // ---- Other companies calling us (all verified by signature or secret token) ----
 
+Route::get('/webhooks/meta-leads', [MetaLeadWebhookController::class, 'verify']);
+Route::post('/webhooks/meta-leads', [MetaLeadWebhookController::class, 'receive']);
+        
 // Meta, one URL per WhatsApp number
 Route::get('/webhooks/whatsapp/{key}', [WebhookController::class, 'verify']);
 Route::post('/webhooks/whatsapp/{key}', [WebhookController::class, 'receive'])->middleware('throttle:1200,1');

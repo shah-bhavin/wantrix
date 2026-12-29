@@ -39,7 +39,7 @@
           <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-semibold {{ $tones[$c->contact_id % 6] }}">{{ strtoupper(mb_substr($c->contact->label(), 0, 1)) }}</div>
           <div class="min-w-0 flex-1 border-b border-slate-100 py-3">
             <div class="flex items-baseline justify-between gap-2">
-              <span class="truncate text-[15px] {{ $c->unread_count ? 'font-semibold' : 'font-medium' }} text-[#111b21]">{{ $c->contact->label() }}</span>
+              <span class="flex min-w-0 items-center gap-1.5"><span class="truncate text-[15px] {{ $c->unread_count ? 'font-semibold' : 'font-medium' }} text-[#111b21]">{{ $c->contact->label() }}</span>@if(isset($adChats[$c->id]))<span class="shrink-0 rounded bg-blue-100 px-1 text-[10px] font-bold text-blue-700" title="Came from a Meta ad">AD</span>@endif</span>
               <span class="shrink-0 text-xs {{ $c->unread_count ? 'font-semibold text-[#00a884]' : 'text-[#667781]' }}">{{ $time }}</span>
             </div>
             <div class="mt-0.5 flex items-center justify-between gap-2">
@@ -91,6 +91,16 @@
          x-init="const el = $el; el.scrollTop = el.scrollHeight;
                  new MutationObserver(() => { if (stick) el.scrollTop = el.scrollHeight; }).observe(el, { childList: true, subtree: true });
                  el.addEventListener('scroll', () => { stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; });">
+      @if($ad)
+        <div class="mx-auto mb-4 max-w-md overflow-hidden rounded-xl bg-white shadow-sm">
+          <div class="flex items-center gap-1.5 bg-blue-50 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-blue-700"><i data-lucide="megaphone" class="h-3.5 w-3.5"></i> Came from a Meta {{ $ad->source_type }}</div>
+          <div class="flex gap-3 p-3">
+            @if($ad->media_url)<img src="{{ $ad->media_url }}" class="h-16 w-16 shrink-0 rounded-lg object-cover" loading="lazy" onerror="this.style.display='none'">@endif
+            <div class="min-w-0 text-sm"><div class="font-semibold">{{ $ad->headline ?: 'Ad '.$ad->source_id }}</div>@if($ad->body)<div class="line-clamp-2 text-xs text-slate-500">{{ $ad->body }}</div>@endif
+              @if($ad->source_url)<a href="{{ $ad->source_url }}" target="_blank" rel="noopener" class="text-xs font-semibold text-brand-700 hover:underline">Open the ad</a>@endif</div>
+          </div>
+        </div>
+      @endif
       @php $lastDay = null; @endphp
       @forelse($messages as $m)
         @php $day = $m->created_at->toDateString(); @endphp
@@ -152,6 +162,22 @@
       <div class="mt-2 text-base font-semibold">{{ $active->contact->label() }}</div><div class="text-xs text-slate-500">+{{ $active->contact->wa_id }}</div>
       @if($active->contact->tags->isNotEmpty())<div class="mt-2 flex flex-wrap justify-center gap-1">@foreach($active->contact->tags as $t)<x-badge>{{ $t->name }}</x-badge>@endforeach</div>@endif
     </div>
+
+    @if($ad)
+    <div class="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-xs">
+      <div class="mb-1 flex items-center gap-1.5 font-semibold text-blue-800"><i data-lucide="megaphone" class="h-3.5 w-3.5"></i> Meta ad</div>
+      <div class="text-slate-600">Ad ID {{ $ad->source_id ?: 'unknown' }}@if($ad->rule) · rule "{{ $ad->rule->name }}"@endif</div>
+      @if($ad->ctwa_clid && $capiReady)
+        <form wire:submit="sendAdEvent" class="mt-2 space-y-2">
+          <div class="text-[11px] font-semibold text-slate-600">Tell Meta about this customer</div>
+          <select wire:model.live="adEvent" class="input !py-1.5 text-xs"><option value="LeadSubmitted">Lead submitted</option><option value="Purchase">Purchase (a sale)</option><option value="ViewContent">Viewed content</option></select>
+          @if($adEvent === 'Purchase')<input wire:model="adEventValue" type="number" step="0.01" min="0" placeholder="Sale value in rupees" class="input !py-1.5 text-xs">@endif
+          <button class="btn btn-secondary btn-sm w-full" wire:loading.attr="disabled" wire:target="sendAdEvent">Send to Meta</button>
+        </form>
+      @elseif($ad->ctwa_clid)<p class="mt-1 text-slate-500">Switch on the Conversions API (Meta Ads, Connect) to send sales back to Meta.</p>
+      @else<p class="mt-1 text-slate-500">This ad type has no click id, so it cannot be sent to Meta.</p>@endif
+    </div>
+    @endif
 
     <div><label class="label">Assigned to</label>
       <select wire:change="assign($event.target.value)" class="input"><option value="">Nobody</option>@foreach($team as $u)<option value="{{ $u->id }}" @selected($active->assigned_to === $u->id)>{{ $u->name }}</option>@endforeach</select></div>

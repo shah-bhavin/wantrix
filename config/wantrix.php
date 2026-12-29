@@ -26,6 +26,7 @@ return [
         'app_id' => env('META_APP_ID'),
         'es_config_id' => env('META_ES_CONFIG_ID'),     // Embedded Signup configuration id
         'verify_token' => env('META_VERIFY_TOKEN'),     // for the single app-level webhook
+        'leads_verify_token' => env('META_LEADS_VERIFY_TOKEN'),
     ],
 
     // Safety net for each WhatsApp number.

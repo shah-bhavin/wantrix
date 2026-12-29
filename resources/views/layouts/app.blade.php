@@ -22,7 +22,7 @@
     $nav = [['Work', $work]];
     if ($user->isVendorAdmin()) {
       $nav[] = ['Grow', [['file-text','Templates','/templates','templates*'], ['megaphone','Campaigns','/campaigns','campaigns*'], ['bot','Chatbots','/bots','bots*'], ['zap','Automations','/automations','automations*'],
-               ['book-open','Knowledge base','/knowledge','knowledge*'], ['plug','Integrations','/integrations','integrations*']]];
+               ['book-open','Knowledge base','/knowledge','knowledge*'], ['plug','Integrations','/integrations','integrations*'], ['target','Meta Ads','/ads','ads*']]];
     }
     $manage = [['gift','Refer & earn','/referrals','referrals*'], ['credit-card','Billing','/billing','billing*']];
     if ($user->isVendorAdmin()) array_unshift($manage, ['settings','Settings','/settings/accounts','settings*']);

@@ -2,6 +2,7 @@
 
 namespace App\Services\Whatsapp;
 
+use App\Actions\Ads\RecordAdReferralAction;
 use App\Enums\ConversationStatus;
 use App\Enums\MessageDirection;
 use App\Enums\MessageSource;
@@ -150,9 +151,15 @@ class InboundMessageProcessor
         }
         OutboundWebhookDispatcher::dispatch('message.received', $message->toApi() + ['from' => $contact->wa_id, 'name' => $contact->name]);
 
-        // Automations and the AI bot run in the background, and only for businesses with an active plan.
+        // The customer came from a Click-to-WhatsApp ad: Meta adds a "referral" (which ad, headline, click id) to the first message.
+        $adReferralId = null;
+        if (! empty($m['referral']) && is_array($m['referral'])) {
+            $adReferralId = app(RecordAdReferralAction::class)->execute($conversation, $contact, $message, $m['referral'])->id;
+        }
+
+        // Ad rules, chatbots, automations and the AI bot run in the background, and only for businesses with an active plan.
         if ($account->vendor->hasAccess()) {
-            ProcessInboundMessageJob::dispatch($account->vendor_id, $message->id, $isNewContact);
+            ProcessInboundMessageJob::dispatch($account->vendor_id, $message->id, $isNewContact, $adReferralId);
         }
     }
 

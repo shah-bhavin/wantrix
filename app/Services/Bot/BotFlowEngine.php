@@ -85,6 +85,13 @@ class BotFlowEngine
         return false;
     }
 
+    /** Starts a chatbot on purpose (used by Meta ad rules: "when someone comes from this ad, start this chatbot"). */
+    public function startFlowFor(int $flowId, Conversation $c): bool
+    {
+        $flow = BotFlow::where('is_active', true)->find($flowId);
+        return $flow ? $this->start($flow, $c) : false;
+    }
+
     /** Called by the queue after a "Wait" step. */
     public function resume(BotSession $session): void
     {

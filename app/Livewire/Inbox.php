@@ -9,13 +9,16 @@ use App\Enums\MessageType;
 use App\Enums\TemplateStatus;
 use App\Enums\UserType;
 use App\Enums\VendorRole;
+use App\Models\AdReferral;
 use App\Models\Conversation;
 use App\Models\ConversationNote;
 use App\Models\Deal;
+use App\Models\MetaAdSetting;
 use App\Models\Pipeline;
 use App\Models\Template;
 use App\Models\User;
 use App\Models\WhatsappAccount;
+use App\Services\Ads\MetaConversionsService;
 use App\Services\Ai\ChatbotService;
 use App\Services\Whatsapp\CloudApiException;
 use App\Services\Whatsapp\MessageSender;
@@ -62,6 +65,10 @@ class Inbox extends Component
     public string $dealPipeline = '';
     public string $dealTitle = '';
     public string $dealValue = '';
+
+    // ---- tell Meta about this customer (Conversions API)
+    public string $adEvent = 'LeadSubmitted';
+    public string $adEventValue = '';
 
     // ---- "New chat" popup
     public bool $showNewChat = false;
@@ -258,6 +265,21 @@ class Inbox extends Component
         $this->notice = 'Deal added to the pipeline.';
     }
 
+    // =========================================================== Meta Ads
+
+    /** The customer came from a Click-to-WhatsApp ad and now became a lead or a buyer: tell Meta. */
+    public function sendAdEvent(MetaConversionsService $capi): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        $this->validate(['adEvent' => 'required|in:LeadSubmitted,Purchase,ViewContent', 'adEventValue' => 'nullable|numeric|min:0']);
+
+        $value = $this->adEvent === 'Purchase' && $this->adEventValue !== '' ? (float) $this->adEventValue : null;
+        [, $message] = $capi->send($conversation->load('account'), $this->adEvent, $value);
+        $this->notice = $message;
+        $this->reset('adEventValue');
+    }
+
     // =========================================================== new chat
 
     public function startChat(StartConversationAction $start): void
@@ -322,8 +344,11 @@ class Inbox extends Component
             $this->activeId = null;
         }
 
+        $conversations = $this->listQuery()->limit(100)->get();
+
         $data = [
-            'conversations' => $this->listQuery()->limit(100)->get(),
+            'conversations' => $conversations,
+            'adChats' => AdReferral::whereIn('conversation_id', $conversations->pluck('id'))->pluck('conversation_id')->flip()->all(),
             'accounts' => WhatsappAccount::orderBy('name')->get(['id', 'name', 'display_phone']),
             'counts' => [
                 'unread' => Conversation::where('unread_count', '>', 0)->count(),
@@ -338,6 +363,8 @@ class Inbox extends Component
             }
             $templates = Template::where('status', TemplateStatus::Approved->value)->where('whatsapp_account_id', $active->whatsapp_account_id)->get();
             $data += [
+                'ad' => AdReferral::where('conversation_id', $active->id)->latest('id')->first(),
+                'capiReady' => (bool) MetaAdSetting::first()?->capiReady(),
                 'messages' => $active->messages()->orderBy('id')->limit(300)->get(),
                 'notes' => $active->notes()->with('user')->get(),
                 'team' => User::where('vendor_id', auth()->user()->vendor_id)->get(['id', 'name']),

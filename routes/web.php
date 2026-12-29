@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\AdRuleController;
+use App\Http\Controllers\AdsController;
 use App\Http\Controllers\Agent;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AutomationController;
@@ -157,6 +159,21 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
                 Route::post('/integrations/shopify', [IntegrationController::class, 'storeShopify']);
                 Route::put('/integrations/shopify/{store}', [IntegrationController::class, 'updateShopify']);
                 Route::delete('/integrations/shopify/{store}', [IntegrationController::class, 'destroyShopify']);
+
+                Route::get('/ads', [AdsController::class, 'dashboard'])->name('ads.index');
+                Route::get('/ads/rules', [AdRuleController::class, 'index'])->name('ads.rules');
+                Route::get('/ads/rules/create', [AdRuleController::class, 'create']);
+                Route::post('/ads/rules', [AdRuleController::class, 'store']);
+                Route::get('/ads/rules/{rule}/edit', [AdRuleController::class, 'edit']);
+                Route::put('/ads/rules/{rule}', [AdRuleController::class, 'update']);
+                Route::post('/ads/rules/{rule}/toggle', [AdRuleController::class, 'toggle']);
+                Route::delete('/ads/rules/{rule}', [AdRuleController::class, 'destroy']);
+                Route::get('/ads/connect', [AdsController::class, 'connect'])->name('ads.connect');
+                Route::put('/ads/connect/page', [AdsController::class, 'savePage']);
+                Route::post('/ads/connect/page/test', [AdsController::class, 'testPage']);
+                Route::post('/ads/connect/page/subscribe', [AdsController::class, 'subscribePage']);
+                Route::put('/ads/connect/capi', [AdsController::class, 'saveCapi']);
+                Route::post('/ads/connect/capi/dataset', [AdsController::class, 'fetchDataset']);
             });
 
             Route::prefix('settings')->group(function () {
