@@ -12,10 +12,12 @@ use App\Http\Controllers\BotController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\InboxController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\KnowledgeController;
 use App\Http\Controllers\PartnerSignupController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PipelineController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\ReferralController;
@@ -43,6 +45,7 @@ Route::view('/privacy', 'public.privacy');
 Route::view('/terms', 'public.terms');
 Route::view('/data-deletion', 'public.data-deletion');                 // agent referral link
 Route::view('/contact', 'public.contact');                 // agent referral link
+Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -53,6 +56,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/partner/join', [PartnerSignupController::class, 'store'])->middleware('throttle:10,1');
     Route::get('/invite/{token}', [AuthController::class, 'showInvite']);
     Route::post('/invite/{token}', [AuthController::class, 'acceptInvite'])->middleware('throttle:10,1');
+    Route::get('/forgot-password', [PasswordResetController::class, 'showForgot']);
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->middleware('throttle:5,1');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showReset'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:5,1');
 });
 
 // ---------------------------------------------------------------- any logged-in user
@@ -61,6 +68,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/home', [AuthController::class, 'home']);
     Route::get('/account', [AccountController::class, 'edit']);
     Route::put('/account', [AccountController::class, 'update']);
+    Route::post('/email/verification-notification', [EmailVerificationController::class, 'send'])->middleware('throttle:3,1')->name('verification.send');
 });
 
 // ---------------------------------------------------------------- BUSINESS (vendor) area
@@ -242,6 +250,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'type:super_admin'])
 
     Route::get('/payouts', [Admin\PayoutController::class, 'index'])->name('payouts.index');
     Route::post('/payouts/{agent}/pay', [Admin\PayoutController::class, 'pay']);
+    Route::get('/email', [Admin\EmailSettingsController::class, 'edit'])->name('email');
+    Route::put('/email', [Admin\EmailSettingsController::class, 'update']);
+    Route::delete('/email', [Admin\EmailSettingsController::class, 'clear']);
+    Route::post('/email/test', [Admin\EmailSettingsController::class, 'test']);
 });
 
 // ---------------------------------------------------------------- AGENT area

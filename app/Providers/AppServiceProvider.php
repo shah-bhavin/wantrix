@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\Billing\PaymentGateway;
 use App\Services\Billing\RazorpayGateway;
+use App\Support\MailSettings;
 use App\Support\PlatformSettings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -13,7 +14,6 @@ use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    
     public function register(): void
     {
         // Swap Razorpay for another gateway later by changing only this line.
@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Settings saved in the admin panel override the .env values. (Skipped silently before the settings table exists.)
         try {
-            \App\Support\PlatformSettings::applyToConfig();
+            PlatformSettings::applyToConfig();
         } catch (\Throwable $e) {
             //
         }
@@ -35,5 +35,23 @@ class AppServiceProvider extends ServiceProvider
         Blade::directive('money', fn ($expression) => "<?php echo \\App\\Support\\Money::format({$expression}); ?>");
 
         // Listeners in app/Listeners are found automatically by Laravel (event discovery), nothing to register.
+        try {
+            MailSettings::apply();
+        } catch (\Throwable $e) {
+            //
+        }
+
+        // Every new business user gets a "please confirm your email" mail (sent after the page is shown, so signup never waits for the mail server).
+        \App\Models\User::created(function (\App\Models\User $user) {
+            if ($user->type === \App\Enums\UserType::Vendor && ! $user->email_verified_at) {
+                dispatch(function () use ($user) {
+                    try {
+                        $user->notify(new \App\Notifications\VerifyEmailAddress);
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                })->afterResponse();
+            }
+        });
     }
 }

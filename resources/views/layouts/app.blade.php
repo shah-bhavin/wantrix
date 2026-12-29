@@ -13,7 +13,7 @@
     $nav = [['Overview', [['layout-dashboard','Dashboard','/admin','admin'], ['credit-card','Plans','/admin/plans','admin/plans*'], ['building-2','Businesses','/admin/vendors','admin/vendors*'],
             ['receipt','Payments','/admin/payments','admin/payments*']]],
             ['Partners', [['handshake','Agents','/admin/agents','admin/agents*'], ['banknote','Payouts','/admin/payouts','admin/payouts*'], ['gift','Referral credits','/admin/credits','admin/credits*']]],
-            ['System', [['settings','Settings','/admin/settings','admin/settings*']]]];
+            ['System', [['settings','Settings','/admin/settings','admin/settings*'], ['mail','Email','/admin/email','admin/email*']]]];
   } elseif ($type === 'agent') {
     $nav = [['Partner', [['layout-dashboard','Dashboard','/agent','agent'], ['building-2','My customers','/agent/customers','agent/customers*'], ['coins','Commissions','/agent/commissions','agent/commissions*'],
             ['banknote','Payouts','/agent/payouts','agent/payouts*'], ['wallet','Payment settings','/agent/settings','agent/settings*']]]];
@@ -49,7 +49,7 @@
                    isActive(p) { const a = this.path.replace(/^\/+|\/+$/g, ''); const b = p.replace(/^\/+/, ''); return b.endsWith('*') ? a.startsWith(b.slice(0, -1)) : a === b; } }"
          @wx-nav.window="path = location.pathname; $store.ui.mobile = false"
          :class="[$store.ui.collapsed ? 'lg:w-[4.5rem]' : 'lg:w-64', $store.ui.mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0']"
-         class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-wa-dark text-slate-300 transition-all duration-200 lg:static">
+         class="fixed inset-y-0 left-0 z-40 flex h-dvh w-64 shrink-0 flex-col overflow-hidden bg-wa-dark text-slate-300 transition-all duration-200 lg:static">
     <div class="flex h-16 items-center gap-3 border-b border-white/5 px-4" :class="$store.ui.collapsed ? 'lg:justify-center lg:px-0' : ''">
       <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-wa-green text-wa-dark"><i data-lucide="message-square-text" class="h-5 w-5"></i></div>
       <div :class="$store.ui.collapsed ? 'lg:hidden' : ''" class="min-w-0">

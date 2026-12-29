@@ -15,7 +15,7 @@
       @if(session('status'))<div class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{{ session('status') }}</div>@endif
       @if($errors->any())<div class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ $errors->first() }}</div>@endif
       <div><label class="label">Email</label><input name="email" type="email" value="{{ old('email') }}" required autofocus class="input !py-2.5"></div>
-      <div><label class="label">Password</label><input name="password" type="password" required class="input !py-2.5"></div>
+      <div><div class="flex items-center justify-between"><label class="label !mb-0">Password</label><a href="/forgot-password" class="text-xs font-semibold text-brand-700 hover:underline">Forgot password?</a></div><input name="password" type="password" required class="input mt-1 !py-2.5"></div>
       <label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="remember" class="rounded"> Remember me</label>
       <button class="btn btn-primary w-full !py-3">Sign in</button>
       @if(config('wantrix.signup_enabled'))<p class="text-center text-sm text-slate-500">New here? <a href="/register" class="link">Start your free trial</a></p>@endif
