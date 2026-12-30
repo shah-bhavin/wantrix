@@ -53,19 +53,25 @@
 </style>
 
 @if($spa)
-{{-- ===== Single-page behaviour (Livewire "wire:navigate") ===== --}}
+{{-- ===== Single-page behaviour ===== --}}
 <style>#nprogress .bar{background:#25d366!important;height:3px!important}#nprogress .peg{box-shadow:0 0 10px #25d366,0 0 5px #25d366!important}</style>
 <script>
-  // Sidebar state lives in one shared place, so it survives page changes.
   document.addEventListener('alpine:init', () => {
+    // sidebar state, shared by every page
     Alpine.store('ui', {
       collapsed: JSON.parse(localStorage.getItem('wxSidebar') ?? 'false'), mobile: false,
       toggle() { this.collapsed = ! this.collapsed; localStorage.setItem('wxSidebar', JSON.stringify(this.collapsed)); },
     });
+    // a tooltip that is never cut off by the scrolling menu (shown only when the menu is collapsed)
+    Alpine.store('tip', {
+      text: '', x: 0, y: 0,
+      show(el, text) { if (! Alpine.store('ui').collapsed || window.innerWidth < 1024) return; const r = el.getBoundingClientRect(); this.text = text; this.x = r.right + 10; this.y = r.top + r.height / 2; },
+      hide() { this.text = ''; },
+    });
   });
 
   (function () {
-    // 1) Draw the icons again whenever new <i data-lucide> elements appear (page change, live updates, popups).
+    // 1) icons are drawn again whenever new <i data-lucide> elements appear
     let queued = false;
     const draw = () => { queued = false; if (window.lucide) lucide.createIcons(); };
     const schedule = () => { if (! queued) { queued = true; requestAnimationFrame(draw); } };
@@ -74,18 +80,56 @@
     document.addEventListener('livewire:navigated', () => { schedule(); window.dispatchEvent(new CustomEvent('wx-nav')); });
     document.addEventListener('DOMContentLoaded', schedule);
 
-    // 2) Every normal link inside the app opens without reloading the page.
-    //    Add  data-no-spa  to a link to make it a normal link.
-    const normalLinks = /^\/(logout|login|register|invite|r\/|partner|privacy|terms|data-deletion|media|livewire|api|up$|contacts\/export|billing\/payments)/;
+    // Pages that must be normal page loads (they use another layout, download a file, or open a new tab).
+    // Add  data-no-spa  to any link or form to make it normal.
+    const normal = /^\/(logout|login|register|invite|forgot-password|reset-password|email\/verify|r\/|partner|privacy|terms|data-deletion|media|livewire|api|up$|contacts\/export|billing\/payments)/;
+
+    // 2) links open without reloading
     document.addEventListener('click', (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || ! window.Livewire) return;
       const a = e.target.closest('a[href]');
       if (! a || a.target || a.hasAttribute('download') || a.hasAttribute('data-no-spa') || a.hasAttribute('wire:navigate')) return;
       const url = new URL(a.href, location.href);
-      if (url.origin !== location.origin || url.pathname === '/' || normalLinks.test(url.pathname)) return;
+      if (url.origin !== location.origin || url.pathname === '/' || normal.test(url.pathname)) return;
       if (url.pathname === location.pathname && url.search === location.search) return;
       e.preventDefault();
       Livewire.navigate(url.pathname + url.search + url.hash);
+    });
+
+    // 3) forms save without reloading: the form is sent with fetch, the server answers with the next address, the page opens it
+    const toast = (text) => {
+      let t = document.getElementById('wx-toast');
+      if (! t) { t = document.createElement('div'); t.id = 'wx-toast'; t.className = 'fixed bottom-5 left-1/2 z-[70] -translate-x-1/2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg'; document.body.appendChild(t); }
+      t.textContent = text; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 6000);
+    };
+    document.addEventListener('submit', async (e) => {
+      const form = e.target;
+      if (e.defaultPrevented || ! window.Livewire || ! (form instanceof HTMLFormElement) || form.target === '_blank' || form.hasAttribute('data-no-spa')) return;
+      if (form.getAttributeNames().some(n => n.startsWith('wire:'))) return;                 // Livewire forms handle themselves
+      const action = new URL(form.getAttribute('action') || location.href, location.href);
+      if (action.origin !== location.origin || normal.test(action.pathname)) return;
+
+      e.preventDefault();
+      if ((form.getAttribute('method') || 'get').toLowerCase() === 'get') {                  // search / filter forms
+        Livewire.navigate(action.pathname + '?' + new URLSearchParams(new FormData(form)).toString());
+        return;
+      }
+
+      const button = e.submitter; if (button) button.disabled = true;
+      try {
+        const res = await fetch(action.href, { method: 'POST', body: new FormData(form, button), credentials: 'same-origin',
+          headers: { 'X-Wx-Form': '1', 'Accept': 'text/html,application/xhtml+xml' } });
+        const type = res.headers.get('content-type') || '';
+        if (res.ok && type.includes('application/json')) { const d = await res.json(); if (d.redirect) { Livewire.navigate(d.redirect); return; } }
+        if (res.status === 419) toast('Your session expired. Please reload the page and try again.');
+        else if (res.status >= 500) toast('Something went wrong on the server (error ' + res.status + '). Nothing was lost, please try again.');
+        else if (res.status === 403) toast('You are not allowed to do this.');
+        else window.location.reload();                                                       // the action ran but did not answer with a redirect
+      } catch (err) {
+        toast('No connection. Please check your internet and try again.');
+      } finally {
+        if (button) button.disabled = false;
+      }
     });
   })();
 </script>
