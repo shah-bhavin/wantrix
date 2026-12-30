@@ -13,8 +13,10 @@ use App\Models\AdReferral;
 use App\Models\Conversation;
 use App\Models\ConversationNote;
 use App\Models\Deal;
+use App\Models\Message;
 use App\Models\MetaAdSetting;
 use App\Models\Pipeline;
+use App\Models\Tag;
 use App\Models\Template;
 use App\Models\User;
 use App\Models\WhatsappAccount;
@@ -34,8 +36,9 @@ use Livewire\WithFileUploads;
 use Throwable;
 
 /**
- * The whole inbox as ONE live screen. Choosing a chat, sending, notes, assigning... nothing reloads the page.
- * (It replaces InboxController@index. The other InboxController methods, such as media(), are still used.)
+ * The whole inbox as ONE live screen (like WhatsApp Web). Nothing here reloads the page.
+ * What WhatsApp's own Cloud API cannot do is left out on purpose: a message you already sent cannot be edited or
+ * deleted for the customer. "Delete for me" only removes it from your screen.
  */
 #[Layout('layouts.app')]
 #[Title('Inbox')]
@@ -43,12 +46,12 @@ class Inbox extends Component
 {
     use WithFileUploads;
 
-    // ---- the chat list
+    // ---- chat list
     public string $filter = 'all';
     public string $search = '';
     public string $accountId = '';
 
-    // ---- the open chat (locked: the browser cannot change it, only open() can)
+    // ---- the open chat (locked: only open() can change it)
     #[Locked]
     public ?int $activeId = null;
 
@@ -60,13 +63,25 @@ class Inbox extends Component
     public bool $showTemplate = false;
     public ?string $notice = null;
 
-    // ---- side panel
+    // ---- search inside the chat
+    public bool $showMsgSearch = false;
+    public string $msgSearch = '';
+
+    // ---- right panel (opens only when you click)
+    public bool $showInfo = false;
+    public string $infoTab = 'contact';
+    public string $cName = '';
+    public string $cEmail = '';
+    public bool $cOptedIn = true;
+    public string $newTag = '';
+    public string $fieldKey = '';
+    public string $fieldValue = '';
     public string $noteBody = '';
+    public ?int $editNoteId = null;
+    public string $editNoteBody = '';
     public string $dealPipeline = '';
     public string $dealTitle = '';
     public string $dealValue = '';
-
-    // ---- tell Meta about this customer (Conversions API)
     public string $adEvent = 'LeadSubmitted';
     public string $adEventValue = '';
 
@@ -99,17 +114,21 @@ class Inbox extends Component
     public function back(): void
     {
         $this->activeId = null;
+        $this->showInfo = false;
         $this->dispatch('chat-url', url: $this->listUrl());
     }
 
     protected function select(int $id, bool $pushUrl): void
     {
-        $conversation = Conversation::find($id);                 // the business filter means other businesses' chats are never found
+        $conversation = Conversation::with('contact')->find($id);       // the business filter means other businesses' chats are never found
         abort_if(! $conversation, 404);
 
         $this->activeId = $conversation->id;
-        $this->reset('body', 'attachment', 'templateId', 'templateVars', 'noteBody', 'dealTitle', 'dealValue', 'notice');
-        $this->showTemplate = ! $conversation->windowOpen();     // outside the 24-hour window only a template can be sent
+        $this->reset('body', 'attachment', 'templateId', 'templateVars', 'noteBody', 'dealTitle', 'dealValue', 'notice', 'msgSearch', 'showMsgSearch', 'editNoteId', 'newTag', 'fieldKey', 'fieldValue');
+        $this->showTemplate = ! $conversation->windowOpen();             // outside the 24-hour window only a template can be sent
+        $this->cName = (string) $conversation->contact->name;
+        $this->cEmail = (string) $conversation->contact->email;
+        $this->cOptedIn = (bool) $conversation->contact->opted_in;
 
         if ($pushUrl) {
             $this->dispatch('chat-url', url: $this->listUrl($conversation->id));
@@ -124,7 +143,215 @@ class Inbox extends Component
 
     public function setFilter(string $filter): void
     {
-        $this->filter = in_array($filter, ['all', 'unread', 'mine', 'unassigned', 'pending', 'active', 'closed'], true) ? $filter : 'all';
+        $this->filter = in_array($filter, ['all', 'unread', 'mine', 'unassigned', 'pending', 'active', 'closed', 'starred'], true) ? $filter : 'all';
+    }
+
+    // =========================================================== right panel
+
+    /** Opens the panel on a tab; clicking the same tab again closes it. */
+    public function openInfo(string $tab = 'contact'): void
+    {
+        $this->showInfo = ! ($this->showInfo && $this->infoTab === $tab);
+        $this->infoTab = in_array($tab, ['contact', 'notes', 'starred', 'deal'], true) ? $tab : 'contact';
+    }
+
+    public function closeInfo(): void
+    {
+        $this->showInfo = false;
+    }
+
+    public function toggleMsgSearch(): void
+    {
+        $this->showMsgSearch = ! $this->showMsgSearch;
+        $this->msgSearch = '';
+    }
+
+    /** The contact fields save by themselves as soon as you leave the box. */
+    public function updated(string $name): void
+    {
+        if (in_array($name, ['cName', 'cEmail', 'cOptedIn'], true) && $this->activeId) {
+            $this->saveContact();
+        }
+    }
+
+    public function saveContact(): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        $this->validate(['cName' => 'nullable|string|max:120', 'cEmail' => 'nullable|email|max:190']);
+        $conversation->contact->update(['name' => trim($this->cName) ?: null, 'email' => trim($this->cEmail) ?: null, 'opted_in' => $this->cOptedIn]);
+    }
+
+    public function addTag(): void
+    {
+        $contact = $this->chat()->contact;
+        $this->authorizeWrite();
+        $name = mb_substr(trim($this->newTag), 0, 40);
+        if ($name !== '') {
+            $contact->tags()->syncWithoutDetaching([Tag::firstOrCreate(['name' => $name])->id]);
+        }
+        $this->reset('newTag');
+    }
+
+    public function removeTag(int $tagId): void
+    {
+        $contact = $this->chat()->contact;
+        $this->authorizeWrite();
+        $contact->tags()->detach($tagId);
+    }
+
+    public function addField(): void
+    {
+        $contact = $this->chat()->contact;
+        $this->authorizeWrite();
+        $key = Str::slug(trim($this->fieldKey), '_');
+        if ($key !== '') {
+            $contact->update(['custom_fields' => array_merge($contact->custom_fields ?? [], [$key => mb_substr(trim($this->fieldValue), 0, 300)])]);
+        }
+        $this->reset('fieldKey', 'fieldValue');
+    }
+
+    public function removeField(string $key): void
+    {
+        $contact = $this->chat()->contact;
+        $this->authorizeWrite();
+        $fields = $contact->custom_fields ?? [];
+        unset($fields[$key]);
+        $contact->update(['custom_fields' => $fields]);
+    }
+
+    public function assign(string $userId): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        $user = $userId !== '' ? User::where('vendor_id', auth()->user()->vendor_id)->find((int) $userId) : null;
+        $conversation->update(['assigned_to' => $user?->id]);
+    }
+
+    public function setStatus(string $status): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        if ($value = ConversationStatus::tryFrom($status)) {
+            $conversation->update(['status' => $value]);
+        }
+    }
+
+    public function toggleBot(): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        $enable = ! $conversation->bot_enabled;
+        $conversation->update(['bot_enabled' => $enable] + ($enable ? ['bot_replies_count' => 0] : []));
+    }
+
+    // ---- notes (only your team sees them; they CAN be edited)
+
+    public function addNote(): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        $this->validate(['noteBody' => 'required|string|max:2000']);
+        ConversationNote::create(['conversation_id' => $conversation->id, 'user_id' => auth()->id(), 'body' => $this->noteBody]);
+        $this->reset('noteBody');
+    }
+
+    public function editNote(int $id): void
+    {
+        $note = $this->note($id);
+        $this->editNoteId = $note->id;
+        $this->editNoteBody = $note->body;
+    }
+
+    public function saveNote(): void
+    {
+        $this->authorizeWrite();
+        $this->validate(['editNoteBody' => 'required|string|max:2000']);
+        $this->note((int) $this->editNoteId)->update(['body' => $this->editNoteBody]);
+        $this->reset('editNoteId', 'editNoteBody');
+    }
+
+    public function deleteNote(int $id): void
+    {
+        $this->authorizeWrite();
+        $this->note($id)->delete();
+    }
+
+    protected function note(int $id): ConversationNote
+    {
+        $note = ConversationNote::where('conversation_id', $this->activeId)->findOrFail($id);
+        abort_unless($note->user_id === auth()->id() || auth()->user()->isVendorAdmin(), 403);
+        return $note;
+    }
+
+    public function createDeal(): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        $this->validate(['dealPipeline' => 'required', 'dealTitle' => 'required|string|max:160', 'dealValue' => 'nullable|numeric|min:0']);
+        $pipeline = Pipeline::with('stages')->findOrFail((int) $this->dealPipeline);
+        Deal::create(['pipeline_id' => $pipeline->id, 'stage_id' => $pipeline->stages->first()->id, 'contact_id' => $conversation->contact_id,
+            'conversation_id' => $conversation->id, 'title' => $this->dealTitle, 'value' => $this->dealValue ?: 0]);
+        $this->reset('dealTitle', 'dealValue');
+        $this->notice = 'Deal added to the pipeline.';
+    }
+
+    /** The customer came from a Click-to-WhatsApp ad and became a lead or a buyer: tell Meta. */
+    public function sendAdEvent(MetaConversionsService $capi): void
+    {
+        $conversation = $this->chat();
+        $this->authorizeWrite();
+        $this->validate(['adEvent' => 'required|in:LeadSubmitted,Purchase,ViewContent', 'adEventValue' => 'nullable|numeric|min:0']);
+        $value = $this->adEvent === 'Purchase' && $this->adEventValue !== '' ? (float) $this->adEventValue : null;
+        [, $message] = $capi->send($conversation->load('account'), $this->adEvent, $value);
+        $this->notice = $message;
+        $this->reset('adEventValue');
+    }
+
+    // =========================================================== chat tools (pin, star, clear, delete)
+
+    public function togglePin(?int $id = null): void
+    {
+        $this->authorizeWrite();
+        $conversation = Conversation::findOrFail($id ?? $this->activeId);
+        $conversation->update(['pinned_at' => $conversation->pinned_at ? null : now()]);
+    }
+
+    public function toggleStar(int $messageId): void
+    {
+        $this->authorizeWrite();
+        $message = $this->message($messageId);
+        $message->update(['starred_at' => $message->starred_at ? null : now()]);
+    }
+
+    /** Removes ONE message from your screen. WhatsApp does not let a business delete a message for the customer. */
+    public function deleteMessage(int $messageId): void
+    {
+        $this->authorizeWrite();
+        $this->message($messageId)->update(['hidden_at' => now(), 'starred_at' => null]);
+    }
+
+    /** Empties the chat on your screen (history before now is hidden). The chat stays in the list. */
+    public function clearChat(): void
+    {
+        $this->authorizeAdmin();
+        $this->chat()->update(['cleared_at' => now()]);
+        $this->notice = 'Chat cleared. The customer still has their copy.';
+    }
+
+    /** Removes the chat from your list. It comes back by itself when the customer writes again, with only the new messages. */
+    public function deleteChat(): void
+    {
+        $this->authorizeAdmin();
+        $this->chat()->update(['hidden_at' => now(), 'cleared_at' => now(), 'pinned_at' => null, 'unread_count' => 0]);
+        $this->activeId = null;
+        $this->showInfo = false;
+        $this->dispatch('chat-url', url: $this->listUrl());
+    }
+
+    protected function message(int $id): Message
+    {
+        return Message::where('conversation_id', $this->activeId)->findOrFail($id);
     }
 
     // =========================================================== sending
@@ -151,7 +378,6 @@ class Inbox extends Component
                     str_starts_with($mime, 'image/') => MessageType::Image, str_starts_with($mime, 'video/') => MessageType::Video,
                     str_starts_with($mime, 'audio/') => MessageType::Audio, default => MessageType::Document,
                 };
-                // Stored under a random name with an extension WE detect (never the one the user typed).
                 $path = $file->storeAs('wa-media/'.$conversation->vendor_id, Str::random(24).'.'.$file->extension(), 'public');
                 $sender->media($conversation, $type, Storage::disk('public')->url($path), trim($this->body) ?: null, $file->getClientOriginalName(), MessageSource::User, auth()->id());
             } else {
@@ -217,69 +443,6 @@ class Inbox extends Component
         $this->dispatch('message-sent');
     }
 
-    // =========================================================== chat details
-
-    public function assign(string $userId): void
-    {
-        $conversation = $this->chat();
-        $this->authorizeWrite();
-        $user = $userId !== '' ? User::where('vendor_id', auth()->user()->vendor_id)->find((int) $userId) : null;
-        $conversation->update(['assigned_to' => $user?->id]);
-    }
-
-    public function setStatus(string $status): void
-    {
-        $conversation = $this->chat();
-        $this->authorizeWrite();
-        if ($value = ConversationStatus::tryFrom($status)) {
-            $conversation->update(['status' => $value]);
-        }
-    }
-
-    public function toggleBot(): void
-    {
-        $conversation = $this->chat();
-        $this->authorizeWrite();
-        $enable = ! $conversation->bot_enabled;
-        $conversation->update(['bot_enabled' => $enable] + ($enable ? ['bot_replies_count' => 0] : []));
-    }
-
-    public function addNote(): void
-    {
-        $conversation = $this->chat();
-        $this->authorizeWrite();
-        $this->validate(['noteBody' => 'required|string|max:2000']);
-        ConversationNote::create(['conversation_id' => $conversation->id, 'user_id' => auth()->id(), 'body' => $this->noteBody]);
-        $this->reset('noteBody');
-    }
-
-    public function createDeal(): void
-    {
-        $conversation = $this->chat();
-        $this->authorizeWrite();
-        $this->validate(['dealPipeline' => 'required', 'dealTitle' => 'required|string|max:160', 'dealValue' => 'nullable|numeric|min:0']);
-        $pipeline = Pipeline::with('stages')->findOrFail((int) $this->dealPipeline);
-        Deal::create(['pipeline_id' => $pipeline->id, 'stage_id' => $pipeline->stages->first()->id, 'contact_id' => $conversation->contact_id,
-            'conversation_id' => $conversation->id, 'title' => $this->dealTitle, 'value' => $this->dealValue ?: 0]);
-        $this->reset('dealTitle', 'dealValue');
-        $this->notice = 'Deal added to the pipeline.';
-    }
-
-    // =========================================================== Meta Ads
-
-    /** The customer came from a Click-to-WhatsApp ad and now became a lead or a buyer: tell Meta. */
-    public function sendAdEvent(MetaConversionsService $capi): void
-    {
-        $conversation = $this->chat();
-        $this->authorizeWrite();
-        $this->validate(['adEvent' => 'required|in:LeadSubmitted,Purchase,ViewContent', 'adEventValue' => 'nullable|numeric|min:0']);
-
-        $value = $this->adEvent === 'Purchase' && $this->adEventValue !== '' ? (float) $this->adEventValue : null;
-        [, $message] = $capi->send($conversation->load('account'), $this->adEvent, $value);
-        $this->notice = $message;
-        $this->reset('adEventValue');
-    }
-
     // =========================================================== new chat
 
     public function startChat(StartConversationAction $start): void
@@ -295,6 +458,7 @@ class Inbox extends Component
             return;
         }
 
+        $conversation->update(['hidden_at' => null]);              // a chat you deleted earlier comes back when you start it again
         $this->reset('showNewChat', 'newPhone', 'newName');
         $this->select($conversation->id, true);
     }
@@ -314,9 +478,16 @@ class Inbox extends Component
         abort_unless($user && $user->type === UserType::Vendor && $user->role !== VendorRole::Viewer && $user->vendor?->hasAccess(), 403);
     }
 
+    protected function authorizeAdmin(): void
+    {
+        $this->authorizeWrite();
+        abort_unless(auth()->user()->isVendorAdmin(), 403);
+    }
+
     protected function listQuery()
     {
-        $query = Conversation::with('contact', 'latestMessage', 'assignee', 'account');
+        $query = Conversation::with('contact', 'latestMessage', 'assignee', 'account')
+            ->where(fn ($q) => $q->whereNull('hidden_at')->orWhereColumn('last_message_at', '>', 'hidden_at'));   // a deleted chat returns when a newer message arrives
 
         match ($this->filter) {
             'active' => $query->whereIn('status', [ConversationStatus::Open->value, ConversationStatus::Pending->value]),
@@ -325,6 +496,7 @@ class Inbox extends Component
             'unassigned' => $query->whereNull('assigned_to')->where('status', '!=', ConversationStatus::Closed->value),
             'pending' => $query->where('status', ConversationStatus::Pending->value),
             'closed' => $query->where('status', ConversationStatus::Closed->value),
+            'starred' => $query->whereHas('messages', fn ($m) => $m->whereNotNull('starred_at')->whereNull('hidden_at')),
             default => null,
         };
         if ($this->accountId !== '') {
@@ -334,7 +506,7 @@ class Inbox extends Component
             $term = trim($this->search);
             $query->whereHas('contact', fn ($c) => $c->where('name', 'like', "%{$term}%")->orWhere('wa_id', 'like', '%'.preg_replace('/\D+/', '', $term).'%'));
         }
-        return $query->orderByRaw('COALESCE(last_message_at, created_at) DESC');
+        return $query->orderByRaw('pinned_at IS NULL')->orderByDesc('pinned_at')->orderByRaw('COALESCE(last_message_at, created_at) DESC');
     }
 
     public function render()
@@ -345,15 +517,11 @@ class Inbox extends Component
         }
 
         $conversations = $this->listQuery()->limit(100)->get();
-
         $data = [
             'conversations' => $conversations,
             'adChats' => AdReferral::whereIn('conversation_id', $conversations->pluck('id'))->pluck('conversation_id')->flip()->all(),
             'accounts' => WhatsappAccount::orderBy('name')->get(['id', 'name', 'display_phone']),
-            'counts' => [
-                'unread' => Conversation::where('unread_count', '>', 0)->count(),
-                'pending' => Conversation::where('status', ConversationStatus::Pending->value)->count(),
-            ],
+            'counts' => ['unread' => Conversation::where('unread_count', '>', 0)->count(), 'pending' => Conversation::where('status', ConversationStatus::Pending->value)->count()],
             'active' => $active,
         ];
 
@@ -361,16 +529,23 @@ class Inbox extends Component
             if ($active->unread_count > 0) {                       // you are looking at it, so it is read
                 $active->update(['unread_count' => 0]);
             }
+            $visible = fn () => $active->messages()->whereNull('hidden_at')->when($active->cleared_at, fn ($q, $t) => $q->where('created_at', '>', $t));
             $templates = Template::where('status', TemplateStatus::Approved->value)->where('whatsapp_account_id', $active->whatsapp_account_id)->get();
+
             $data += [
-                'ad' => AdReferral::where('conversation_id', $active->id)->latest('id')->first(),
-                'capiReady' => (bool) MetaAdSetting::first()?->capiReady(),
-                'messages' => $active->messages()->orderBy('id')->limit(300)->get(),
+                // the newest 300 (not the oldest), shown oldest first
+                'messages' => $visible()->when(trim($this->msgSearch) !== '', fn ($q) => $q->where('body', 'like', '%'.trim($this->msgSearch).'%'))
+                    ->orderByDesc('id')->limit(300)->get()->reverse()->values(),
+                'starred' => $this->infoTab === 'starred' ? $visible()->whereNotNull('starred_at')->orderByDesc('starred_at')->limit(50)->get() : collect(),
                 'notes' => $active->notes()->with('user')->get(),
                 'team' => User::where('vendor_id', auth()->user()->vendor_id)->get(['id', 'name']),
                 'templates' => $templates,
                 'selectedTemplate' => $templates->firstWhere('id', (int) $this->templateId),
                 'pipelines' => Pipeline::with('stages')->get(),
+                'deals' => Deal::with('stage')->where('contact_id', $active->contact_id)->latest('id')->limit(10)->get(),
+                'ad' => AdReferral::where('conversation_id', $active->id)->latest('id')->first(),
+                'capiReady' => (bool) MetaAdSetting::first()?->capiReady(),
+                'canAdmin' => auth()->user()->isVendorAdmin(),
             ];
         }
 

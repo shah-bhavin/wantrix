@@ -187,8 +187,12 @@ class InboundMessageProcessor
             return;
         }
 
-        $category = $m['unsupported']['type'] ?? null;
-        if (! $category) {                                                           // most likely "delete for everyone"
+        $category = strtolower((string) ($m['unsupported']['type'] ?? ''));
+        \Illuminate\Support\Facades\Log::info('wantrix.unsupported-message', ['wa_id' => $wa, 'payload' => $m]);     // shows exactly what Meta sent
+
+        // Meta does not say WHICH message was deleted. "Delete for everyone" arrives as an empty or unknown unsupported message,
+        // so we hide the customer's latest message in this chat.
+        if (in_array($category, ['', 'unknown', 'unsupported', 'revoke', 'revoked', 'delete', 'deleted', 'message_deleted', 'deleted_message'], true)) {
             Message::where('conversation_id', $conversation->id)->where('direction', MessageDirection::In->value)->whereNull('revoked_at')
                 ->where('created_at', '>=', now()->subHours((int) config('wantrix.deleted_message_window_hours', 48)))
                 ->latest('id')->limit(1)->get()->each->update(['revoked_at' => now()]);
