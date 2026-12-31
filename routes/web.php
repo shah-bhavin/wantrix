@@ -24,6 +24,7 @@ use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\ReferralsController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TemplateController;
+use App\Livewire\Contacts\Index as ContactsIndex;
 use App\Livewire\Inbox;
 use Illuminate\Support\Facades\Route;
 
@@ -98,14 +99,9 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
         Route::get('/media/{message}', [InboxController::class, 'media']);
 
         // Contacts
-        Route::get('/contacts', [ContactController::class, 'index'])->name('contacts.index');
-        Route::post('/contacts', [ContactController::class, 'store']);
-        Route::post('/contacts/import', [ContactController::class, 'import']);
+        Route::livewire('/contacts', ContactsIndex::class)->name('contacts.index');
         Route::get('/contacts/export', [ContactController::class, 'export']);
-        Route::get('/contacts/{contact}', [ContactController::class, 'show'])->name('contacts.show');
-        Route::put('/contacts/{contact}', [ContactController::class, 'update']);
-        Route::delete('/contacts/{contact}', [ContactController::class, 'destroy']);
-        Route::post('/contacts/{contact}/chat', [ContactController::class, 'chat']);
+        Route::livewire('/contacts/{contact}', ContactsIndex::class)->name('contacts.show');
 
         // Sales pipeline
         Route::get('/pipeline', [PipelineController::class, 'index'])->name('pipeline');
