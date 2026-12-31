@@ -87,15 +87,6 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
 
         // Shared inbox
         Route::livewire('/inbox/{conversation?}', Inbox::class)->name('inbox');
-        // Route::get('/inbox/list', [InboxController::class, 'list']);
-        // Route::post('/inbox/new', [InboxController::class, 'startChat']);
-        // Route::get('/inbox/{conversation?}', [InboxController::class, 'index'])->name('inbox');
-        // Route::get('/inbox/{conversation}/poll', [InboxController::class, 'poll']);
-        // Route::post('/inbox/{conversation}/send', [InboxController::class, 'send']);
-        // Route::post('/inbox/{conversation}/ai-draft', [InboxController::class, 'aiDraft']);
-        // Route::patch('/inbox/{conversation}', [InboxController::class, 'update']);
-        // Route::post('/inbox/{conversation}/notes', [InboxController::class, 'note']);
-        // Route::post('/inbox/{conversation}/deal', [InboxController::class, 'createDeal']);
         Route::get('/media/{message}', [InboxController::class, 'media']);
 
         // Contacts
