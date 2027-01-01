@@ -20,6 +20,7 @@ use App\Http\Controllers\PartnerSignupController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PipelineController;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\QuickLinkController;
 use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\ReferralsController;
 use App\Http\Controllers\SettingsController;
@@ -27,6 +28,8 @@ use App\Http\Controllers\TemplateController;
 use App\Livewire\Contacts\Index as ContactsIndex;
 use App\Livewire\Inbox;
 use Illuminate\Support\Facades\Route;
+use App\Livewire\Links\Index as LinksIndex;
+
 
 /*
 |--------------------------------------------------------------------------
@@ -47,6 +50,10 @@ Route::view('/terms', 'public.terms');
 Route::view('/data-deletion', 'public.data-deletion');                 // agent referral link
 Route::view('/contact', 'public.contact');                 // agent referral link
 Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
+
+
+Route::get('/q/{code}', [QuickLinkController::class, 'go'])->where('code', '[a-z0-9]+')->middleware('throttle:240,1');
+Route::get('/w/{code}.js', [QuickLinkController::class, 'widget'])->where('code', '[a-z0-9]+')->middleware('throttle:240,1');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -108,6 +115,7 @@ Route::middleware(['auth', 'type:vendor'])->group(function () {
             Route::post('/templates', [TemplateController::class, 'store']);
             Route::post('/templates/sync', [TemplateController::class, 'sync']);
             Route::delete('/templates/{template}', [TemplateController::class, 'destroy']);
+            Route::get('/links', LinksIndex::class)->name('links.index');
 
             Route::middleware('feature:campaigns')->group(function () {
                 Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');

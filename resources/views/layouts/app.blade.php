@@ -24,6 +24,7 @@
     if ($user->isVendorAdmin()) {
       $nav[] = ['Grow', [
         ['megaphone','Marketing',null,null,[['Templates','/templates','templates*'], ['Campaigns','/campaigns','campaigns*']]],
+        ['qr-code','QR codes & links','/links','links*'],
         ['bot','Chatbots','/bots','bots*'], ['zap','Automations','/automations','automations*'], ['book-open','Knowledge base','/knowledge','knowledge*'],
         ['target','Meta Ads',null,null,[['Results','/ads','ads'], ['Rules','/ads/rules','ads/rules*'], ['Connect','/ads/connect','ads/connect*']]],
         ['plug','Integrations','/integrations','integrations*'],

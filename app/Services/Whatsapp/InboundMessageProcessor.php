@@ -157,6 +157,9 @@ class InboundMessageProcessor
             $adReferralId = app(RecordAdReferralAction::class)->execute($conversation, $contact, $message, $m['referral'])->id;
         }
 
+        // The customer's first message holds [ref:CODE]: a QR code, link or website button of ours started this chat.
+        app(\App\Services\Links\QuickLinkTracker::class)->track($conversation, $contact, $message);
+
         // Ad rules, chatbots, automations and the AI bot run in the background, and only for businesses with an active plan.
         if ($account->vendor->hasAccess()) {
             ProcessInboundMessageJob::dispatch($account->vendor_id, $message->id, $isNewContact, $adReferralId);
